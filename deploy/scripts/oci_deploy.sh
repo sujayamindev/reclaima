@@ -106,8 +106,11 @@ wait_for_runtime_health() {
   return 1
 }
 
+# Prints the revision ID from `alembic current`, e.g. "95ff49aa0955 (head)".
+# Matches the whole line so that a log or error line is never taken for an ID.
+# Some IDs in this project are not hex (e.g. 78901234defg).
 read_alembic_revision_from_output() {
-  awk '/^[0-9a-f]+/ {print $1; exit}'
+  tr -d '\r' | sed -nE 's/^([0-9a-z]{12})( \(head\))?$/\1/p' | head -n 1
 }
 
 remove_orphaned_container() {
@@ -177,26 +180,25 @@ done
 
 docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" up -d postgres
 
-PREVIOUS_ALEMBIC_REV="base"
-if [[ -n "${CURRENT_IMAGE}" ]]; then
-  export BACKEND_IMAGE="${CURRENT_IMAGE}"
-  if CURRENT_REVISION_OUTPUT="$(docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" run --rm migrate alembic current 2>&1)"; then
-    PARSED_REVISION="$(printf '%s\n' "${CURRENT_REVISION_OUTPUT}" | read_alembic_revision_from_output || true)"
-    if [[ -n "${PARSED_REVISION}" ]]; then
-      PREVIOUS_ALEMBIC_REV="${PARSED_REVISION}"
-    fi
-  else
-    echo "Warning: Unable to detect current Alembic revision; defaulting rollback target to base."
-  fi
+echo "Deploying image ${BACKEND_IMAGE}"
+docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" pull api scheduler migrate krakend
+
+# Record the schema revision before migrating, so a rollback knows where to
+# return to. Never guess it: `alembic downgrade base` drops every table.
+# BACKEND_IMAGE is the new image here, which contains the old migrations too.
+if ! CURRENT_REVISION_OUTPUT="$(docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" run --rm migrate alembic current)"; then
+  echo "ERROR: Could not read the current Alembic revision. Aborting before any change is made." >&2
+  exit 1
+fi
+PREVIOUS_ALEMBIC_REV="$(printf '%s\n' "${CURRENT_REVISION_OUTPUT}" | read_alembic_revision_from_output)"
+if [[ -z "${PREVIOUS_ALEMBIC_REV}" ]] && [[ -n "${CURRENT_IMAGE}" ]]; then
+  echo "ERROR: The API is already deployed, but the database reports no Alembic revision." \
+       "Aborting before any change is made." >&2
+  exit 1
 fi
 printf '%s\n' "${PREVIOUS_ALEMBIC_REV}" > "${PREVIOUS_ALEMBIC_REV_FILE}"
-echo "Recorded pre-deploy Alembic revision: ${PREVIOUS_ALEMBIC_REV}"
+echo "Recorded pre-deploy Alembic revision: ${PREVIOUS_ALEMBIC_REV:-none (first deploy)}"
 
-BACKEND_IMAGE="${IMAGE_REPOSITORY}:${IMAGE_TAG}"
-echo "Deploying image ${BACKEND_IMAGE}"
-export BACKEND_IMAGE
-
-docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" pull api scheduler migrate krakend
 docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" run --rm migrate
 docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" up -d api scheduler krakend
 docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" restart krakend
@@ -215,24 +217,21 @@ fi
 echo "Deployment health check failed. Starting rollback..."
 if [[ -f "${PREVIOUS_IMAGE_FILE}" ]]; then
   ROLLBACK_IMAGE="$(cat "${PREVIOUS_IMAGE_FILE}")"
-  export BACKEND_IMAGE="${ROLLBACK_IMAGE}"
 
-  if [[ -f "${PREVIOUS_ALEMBIC_REV_FILE}" ]]; then
-    ROLLBACK_REVISION="$(cat "${PREVIOUS_ALEMBIC_REV_FILE}")"
-    if [[ -z "${ROLLBACK_REVISION}" ]]; then
-      ROLLBACK_REVISION="base"
-    fi
-
-    echo "Rolling back database schema to revision: ${ROLLBACK_REVISION}"
-    if ! docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" run --rm migrate alembic downgrade "${ROLLBACK_REVISION}"; then
-      echo "Database rollback failed for revision ${ROLLBACK_REVISION}."
+  # Downgrade with the new image (still in BACKEND_IMAGE): the previous image
+  # does not contain the migrations that have to be undone.
+  if [[ -n "${PREVIOUS_ALEMBIC_REV}" ]]; then
+    echo "Rolling back database schema to revision: ${PREVIOUS_ALEMBIC_REV}"
+    if ! docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" run --rm migrate alembic downgrade "${PREVIOUS_ALEMBIC_REV}"; then
+      echo "Database rollback failed for revision ${PREVIOUS_ALEMBIC_REV}."
       echo "Rollback failed. Manual intervention required."
       exit 1
     fi
   else
-    echo "Previous Alembic revision file not found; skipping schema rollback."
+    echo "No pre-deploy Alembic revision was recorded; skipping schema rollback."
   fi
 
+  export BACKEND_IMAGE="${ROLLBACK_IMAGE}"
   docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" up -d api scheduler
 
   if wait_for_runtime_health "Rollback" && run_authenticated_smoke_test; then
