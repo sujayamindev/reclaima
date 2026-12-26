@@ -20,6 +20,13 @@ NAME="${BASH_REMATCH[1]}"
 BUILD="${BASH_REMATCH[2]}"
 echo "version=${NAME}" >> "$GITHUB_OUTPUT"
 
+# The settings screen shows this constant.
+CONSTANTS="mobile/lib/core/constants/app_constants.dart"
+if ! grep -qF "appVersion = '${NAME}'" "$CONSTANTS"; then
+  echo "ERROR: appVersion in ${CONSTANTS} does not match version ${NAME} in ${PUBSPEC}."
+  exit 1
+fi
+
 if git rev-parse -q --verify "refs/tags/v${NAME}" >/dev/null; then
   echo "v${NAME} is already released; nothing to publish."
   echo "release=false" >> "$GITHUB_OUTPUT"
