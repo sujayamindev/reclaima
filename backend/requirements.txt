@@ -59,4 +59,4 @@ wheel>=0.48.0
 jaraco.context>=6.1.2
 pyjwt>=2.15.1
 msgpack>=1.2.3
-setuptools>=84.0.0
+setuptools>=84.2.1
