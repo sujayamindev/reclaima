@@ -43,6 +43,9 @@ if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
   exit 0
 fi
 
+# Running Flutter on the base revision can rewrite tracked files (pubspec.lock,
+# analysis_options.yaml) when this branch changes the Flutter version, so the
+# checkouts back use --force to discard that.
 git checkout --quiet "$BASE_SHA"
 set +e
 (cd mobile && flutter test --coverage > /tmp/flutter_test_base.txt 2>&1)
@@ -50,13 +53,13 @@ BASE_TEST_STATUS=$?
 set -e
 
 if [ $BASE_TEST_STATUS -ne 0 ]; then
-  git checkout --quiet "$ORIGINAL_SHA"
+  git checkout --quiet --force "$ORIGINAL_SHA"
   echo "Base revision mobile tests failed; skipping coverage regression comparison."
   exit 0
 fi
 
 cp mobile/coverage/lcov.info /tmp/mobile_lcov_base.info
-git checkout --quiet "$ORIGINAL_SHA"
+git checkout --quiet --force "$ORIGINAL_SHA"
 
 BASE_COVERAGE="$(python scripts/ci/check_lcov.py /tmp/mobile_lcov_base.info --threshold 0 "${EXCLUDE_ARGS[@]}" | awk '/^Coverage:/ {gsub("%", "", $2); print $2}')"
 if [ -z "$BASE_COVERAGE" ]; then

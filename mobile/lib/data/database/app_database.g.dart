@@ -4789,10 +4789,11 @@ class $$ReceiptsTableTableManager
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (receiptLineItemsRefs)
-                    await $_getPrefetchedData<
+                    await $_getPrefetchedDataByColumns<
                       Receipt,
                       $ReceiptsTable,
-                      ReceiptLineItem
+                      ReceiptLineItem,
+                      $ReceiptLineItemsTable
                     >(
                       currentTable: table,
                       referencedTable: $$ReceiptsTableReferences
@@ -4802,8 +4803,8 @@ class $$ReceiptsTableTableManager
                         table,
                         p0,
                       ).receiptLineItemsRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.receiptId == item.id),
+                      currentColumn: 'id',
+                      referencedColumn: 'receipt_id',
                       typedResults: items,
                     ),
                 ];
@@ -6155,10 +6156,11 @@ class $$ClaimDocumentsTableTableManager
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (claimDefectImagesRefs)
-                    await $_getPrefetchedData<
+                    await $_getPrefetchedDataByColumns<
                       ClaimDocument,
                       $ClaimDocumentsTable,
-                      ClaimDefectImage
+                      ClaimDefectImage,
+                      $ClaimDefectImagesTable
                     >(
                       currentTable: table,
                       referencedTable: $$ClaimDocumentsTableReferences
@@ -6169,8 +6171,8 @@ class $$ClaimDocumentsTableTableManager
                             table,
                             p0,
                           ).claimDefectImagesRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.claimId == item.id),
+                      currentColumn: 'id',
+                      referencedColumn: 'claim_id',
                       typedResults: items,
                     ),
                 ];
