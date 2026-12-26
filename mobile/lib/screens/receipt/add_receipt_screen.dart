@@ -116,14 +116,14 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
     if (mode == null) return;
 
     if (mode == _PickMode.pdf) {
-      final result = await FilePicker.pickFiles(
+      final result = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: ['pdf'],
       );
-      if (result != null && result.files.single.path != null) {
+      if (result != null && result.path != null) {
         setState(() {
-          _pdfPath = result.files.single.path;
-          _pdfFileName = result.files.single.name;
+          _pdfPath = result.path;
+          _pdfFileName = result.name;
           _frontImagePath = null;
           _backImagePath = null;
         });
