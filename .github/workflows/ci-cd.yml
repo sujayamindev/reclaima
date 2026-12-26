@@ -254,7 +254,7 @@ jobs:
       # Pin the JDK: the runner's default Java (25) is newer than this
       # project's Gradle can read ("Unsupported class file major version 69").
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
@@ -622,7 +622,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Download signed APK
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: mobile-android-release-apk
           path: release
