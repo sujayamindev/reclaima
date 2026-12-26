@@ -238,11 +238,18 @@ jobs:
     if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    outputs:
+      release: ${{ steps.release_check.outputs.release }}
+      version: ${{ steps.release_check.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - name: Check app version
+        id: release_check
+        run: bash scripts/ci/check_release_needed.sh
 
       # Pin the JDK: the runner's default Java (25) is newer than this
       # project's Gradle can read ("Unsupported class file major version 69").
@@ -590,3 +597,38 @@ jobs:
             {
               "text": ":rotating_light: Production deploy failed for ${{ github.repository }} at commit ${{ github.sha }}. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             }
+
+  release_android:
+    name: Publish Android Release
+    needs:
+      - changes
+      - mobile_ci
+      - deploy_backend_oci
+    # A release may rely on backend changes in the same push, so when a deploy is
+    # due it has to succeed first.
+    if: >-
+      !cancelled() &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request' &&
+      needs.mobile_ci.result == 'success' &&
+      needs.mobile_ci.outputs.release == 'true' &&
+      (needs.deploy_backend_oci.result == 'success' || needs.changes.outputs.deploy == 'false')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download signed APK
+        uses: actions/download-artifact@v7
+        with:
+          name: mobile-android-release-apk
+          path: release
+
+      - name: Verify signature and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.mobile_ci.outputs.version }}
+        run: bash scripts/ci/publish_android_release.sh "$VERSION" release/app-release.apk
