@@ -5,6 +5,14 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    ignore:
+      # 2.1 makes psycopg 3 the default driver for postgresql:// URLs; this project
+      # uses psycopg2. Remove this when migrating.
+      - dependency-name: sqlalchemy
+        versions: [">=2.1"]
+      # firebase-admin 7.8.0 requires exactly 0.28.1.
+      - dependency-name: httpx
+        versions: [">=0.29"]
     groups:
       backend-non-major:
         patterns:
