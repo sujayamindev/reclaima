@@ -52,7 +52,7 @@ mypy==2.5.0
 
 # Logging & Monitoring
 structlog==26.1.0
-sentry-sdk[fastapi]==2.70.0
+sentry-sdk[fastapi]==3.1.0
 
 # Security overrides
 wheel>=0.48.0
