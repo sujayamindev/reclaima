@@ -525,67 +525,40 @@ jobs:
     env:
       SLACK_DEPLOY_WEBHOOK: ${{ secrets.SLACK_DEPLOY_WEBHOOK }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
       - name: Configure SSH
         env:
-          OCI_SSH_PRIVATE_KEY: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
+          OCI_DEPLOY_KEY: ${{ secrets.OCI_DEPLOY_KEY }}
           OCI_KNOWN_HOST: ${{ secrets.OCI_KNOWN_HOST }}
         run: |
-          mkdir -p ~/.ssh
-
-          if [ -z "$OCI_SSH_PRIVATE_KEY" ]; then
-            echo "Missing required secret: OCI_SSH_PRIVATE_KEY"
-            exit 1
-          fi
-
-          # Support both real newlines and literal "\\n" sequences from secret stores.
-          KEY_NORMALIZED="${OCI_SSH_PRIVATE_KEY//$'\\n'/$'\n'}"
-          printf '%s\n' "$KEY_NORMALIZED" | sed 's/\r$//' > ~/.ssh/id_ed25519
-
-          # If the key is base64-encoded, decode it.
-          if ! grep -q "BEGIN .*PRIVATE KEY" ~/.ssh/id_ed25519; then
-            if printf '%s' "$OCI_SSH_PRIVATE_KEY" | base64 --decode > ~/.ssh/id_ed25519 2>/dev/null; then
-              sed -i 's/\r$//' ~/.ssh/id_ed25519
-            else
-              echo "OCI_SSH_PRIVATE_KEY format is invalid (expected private key text or base64-encoded key)."
+          for name in OCI_DEPLOY_KEY OCI_KNOWN_HOST; do
+            if [ -z "${!name}" ]; then
+              echo "Missing required secret: $name"
               exit 1
             fi
-          fi
+          done
 
-          chmod 600 ~/.ssh/id_ed25519
-
-          if ! ssh-keygen -y -f ~/.ssh/id_ed25519 >/dev/null 2>&1; then
-            echo "Unable to parse OCI_SSH_PRIVATE_KEY; check key content and formatting."
-            exit 1
-          fi
-
-          if [ -n "$OCI_KNOWN_HOST" ]; then
-            printf '%s\n' "$OCI_KNOWN_HOST" >> ~/.ssh/known_hosts
-          else
-            echo "OCI_KNOWN_HOST not provided; configuring SSH to accept new hosts automatically."
-            printf "Host *\n\tStrictHostKeyChecking accept-new\n" > ~/.ssh/config
-            chmod 600 ~/.ssh/config
-          fi
-
-      - name: Sync deployment assets
-        run: |
-          ssh "${{ secrets.OCI_USER }}@${{ secrets.OCI_HOST }}" "mkdir -p /mnt/data/smart-receipt-and-warranty-manager/deploy/scripts /mnt/data/smart-receipt-and-warranty-manager/secrets /mnt/data/smart-receipt-and-warranty-manager/deploy/monitoring /mnt/data/smart-receipt-and-warranty-manager/deploy/postgres"
-          scp krakend.tmpl "${{ secrets.OCI_USER }}@${{ secrets.OCI_HOST }}:/mnt/data/smart-receipt-and-warranty-manager/krakend.tmpl"
-          scp deploy/docker-compose.prod.yml "${{ secrets.OCI_USER }}@${{ secrets.OCI_HOST }}:/mnt/data/smart-receipt-and-warranty-manager/deploy/docker-compose.prod.yml"
-          scp deploy/postgres/pg_hba.conf "${{ secrets.OCI_USER }}@${{ secrets.OCI_HOST }}:/mnt/data/smart-receipt-and-warranty-manager/deploy/postgres/pg_hba.conf"
-          scp deploy/docker-compose.monitoring.yml "${{ secrets.OCI_USER }}@${{ secrets.OCI_HOST }}:/mnt/data/smart-receipt-and-warranty-manager/deploy/docker-compose.monitoring.yml"
-          scp deploy/monitoring/prometheus.yml "${{ secrets.OCI_USER }}@${{ secrets.OCI_HOST }}:/mnt/data/smart-receipt-and-warranty-manager/deploy/monitoring/prometheus.yml"
-          scp deploy/monitoring/promtail-config.yml "${{ secrets.OCI_USER }}@${{ secrets.OCI_HOST }}:/mnt/data/smart-receipt-and-warranty-manager/deploy/monitoring/promtail-config.yml"
-          scp deploy/.env.prod.example "${{ secrets.OCI_USER }}@${{ secrets.OCI_HOST }}:/mnt/data/smart-receipt-and-warranty-manager/deploy/.env.prod.example"
-          scp deploy/scripts/oci_deploy.sh "${{ secrets.OCI_USER }}@${{ secrets.OCI_HOST }}:/mnt/data/smart-receipt-and-warranty-manager/deploy/scripts/oci_deploy.sh"
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$OCI_DEPLOY_KEY" > ~/.ssh/deploy_key)
+          printf '%s\n' "$OCI_KNOWN_HOST" >> ~/.ssh/known_hosts
 
       - name: Execute deployment
+        # The key only accepts "deploy <sha>". The server takes every file from
+        # that commit on main, so nothing is uploaded from here. Credentials go
+        # over stdin to keep them out of the server's process list.
+        env:
+          OCI_DEPLOY_USER: ${{ secrets.OCI_DEPLOY_USER }}
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
+          GHCR_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_SECRET }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          SMOKE_TEST_TOKEN: ${{ secrets.DEPLOY_SMOKE_TEST_TOKEN }}
         run: |
-          ssh "${{ secrets.OCI_USER }}@${{ secrets.OCI_HOST }}" "chmod +x /mnt/data/smart-receipt-and-warranty-manager/deploy/scripts/oci_deploy.sh"
-          ssh "${{ secrets.OCI_USER }}@${{ secrets.OCI_HOST }}" \
-            "GHCR_USERNAME='${{ secrets.GHCR_USERNAME }}' GHCR_TOKEN='${{ secrets.GHCR_READ_TOKEN }}' IMAGE_REPOSITORY='${{ env.BACKEND_IMAGE_REPOSITORY }}' IMAGE_TAG='${{ needs.backend_image.outputs.image_tag }}' DEPLOY_DIR='/mnt/data/smart-receipt-and-warranty-manager/deploy' ENV_FILE='/mnt/data/smart-receipt-and-warranty-manager/.env.prod' SMOKE_TEST_URL='${{ secrets.DEPLOY_SMOKE_TEST_URL }}' SMOKE_TEST_TOKEN='${{ secrets.DEPLOY_SMOKE_TEST_TOKEN }}' INFISICAL_CLIENT_ID='${{ secrets.INFISICAL_ID }}' INFISICAL_CLIENT_SECRET='${{ secrets.INFISICAL_SECRET }}' INFISICAL_PROJECT_ID='${{ secrets.INFISICAL_PROJECT_ID }}' /mnt/data/smart-receipt-and-warranty-manager/deploy/scripts/oci_deploy.sh"
+          for name in GHCR_USERNAME GHCR_TOKEN INFISICAL_CLIENT_ID INFISICAL_CLIENT_SECRET INFISICAL_PROJECT_ID SMOKE_TEST_TOKEN; do
+            printf '%s=%s\n' "$name" "${!name}"
+          done | ssh -T -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "${OCI_DEPLOY_USER}@${OCI_HOST}" "deploy ${GITHUB_SHA}"
 
       - name: Notify on deployment failure
         if: ${{ failure() && env.SLACK_DEPLOY_WEBHOOK != '' }}
