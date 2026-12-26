@@ -50,9 +50,11 @@ if [ $BASE_STATUS -ge 2 ]; then
   exit 0
 fi
 
-awk 'NR > 2 && NF >= 3 {print $1 " | " $3}' /tmp/pip_audit_base.txt \
+# Skip the table's dashed separator: its width follows the longest value, so it
+# would show up as a "new" finding whenever the column widths change.
+awk 'NR > 2 && NF >= 3 && $1 !~ /^-+$/ {print $1 " | " $3}' /tmp/pip_audit_base.txt \
   | sort -u > /tmp/pip_audit_base_findings.txt || true
-awk 'NR > 2 && NF >= 3 {print $1 " | " $3}' /tmp/pip_audit_head.txt \
+awk 'NR > 2 && NF >= 3 && $1 !~ /^-+$/ {print $1 " | " $3}' /tmp/pip_audit_head.txt \
   | sort -u > /tmp/pip_audit_head_findings.txt || true
 comm -13 /tmp/pip_audit_base_findings.txt /tmp/pip_audit_head_findings.txt > /tmp/pip_audit_new_findings.txt || true
 
