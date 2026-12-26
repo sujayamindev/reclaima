@@ -9,6 +9,14 @@ else
   TARGET_SHA="$PUSH_HEAD_SHA"
 fi
 
+# Known findings that can't be fixed yet and don't affect this app. Remove an
+# entry as soon as a fixed version is released.
+IGNORED=(
+  # Pillow <= 13.0.0, crash in ImageMath. No fix released; the backend never
+  # uses ImageMath.
+  --ignore-vuln CVE-2026-137940
+)
+
 ORIGINAL_SHA="$(git rev-parse HEAD)"
 
 if [ -n "$TARGET_SHA" ] && [ "$TARGET_SHA" != "$ORIGINAL_SHA" ]; then
@@ -16,7 +24,7 @@ if [ -n "$TARGET_SHA" ] && [ "$TARGET_SHA" != "$ORIGINAL_SHA" ]; then
 fi
 
 set +e
-pip-audit -r requirements.txt > /tmp/pip_audit_head.txt 2>&1
+pip-audit -r requirements.txt "${IGNORED[@]}" > /tmp/pip_audit_head.txt 2>&1
 HEAD_STATUS=$?
 set -e
 
@@ -38,7 +46,7 @@ fi
 
 git checkout --quiet "$BASE_SHA"
 set +e
-pip-audit -r requirements.txt > /tmp/pip_audit_base.txt 2>&1
+pip-audit -r requirements.txt "${IGNORED[@]}" > /tmp/pip_audit_base.txt 2>&1
 BASE_STATUS=$?
 set -e
 
