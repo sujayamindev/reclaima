@@ -191,8 +191,12 @@ jobs:
     name: Detect Changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
     outputs:
       mobile: ${{ steps.filter.outputs.mobile }}
+      deploy: ${{ steps.deploy_filter.outputs.deploy }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -217,6 +221,14 @@ jobs:
             echo "No mobile-affecting changes; Mobile CI will be skipped."
             echo "mobile=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Detect whether a deploy is needed
+        id: deploy_filter
+        if: github.event_name != 'pull_request'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/check_deploy_needed.sh
 
   mobile_ci:
     name: Mobile CI
@@ -402,10 +414,12 @@ jobs:
     name: Build and Publish Backend Image
     needs:
       - secret_scan
+      - changes
       - backend_ci
       - krakend_check
     if: >-
       github.ref == 'refs/heads/main' &&
+      needs.changes.outputs.deploy == 'true' &&
       (
         github.event_name == 'push' ||
         (github.event_name == 'workflow_dispatch' && github.event.inputs.deploy == 'true')
