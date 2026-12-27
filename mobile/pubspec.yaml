@@ -39,7 +39,7 @@ dependencies:
   riverpod_annotation: ^4.0.0
   
   # Firebase
-  firebase_core: ^4.10.0
+  firebase_core: ^4.15.2
   firebase_auth: ^6.6.1
   firebase_messaging: ^16.6.0
   
