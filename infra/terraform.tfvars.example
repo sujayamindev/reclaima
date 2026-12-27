@@ -26,8 +26,7 @@ ssh_public_key       = "ssh-ed25519 AAAA..."
 ssh_private_key_path = "~/.ssh/id_ed25519"
 
 # Recommended: replace 0.0.0.0/0 with your own IP (e.g. "203.0.113.5/32")
-ssh_allowed_cidr     = "0.0.0.0/0"
-grafana_allowed_cidr = "0.0.0.0/0"
+ssh_allowed_cidr = "0.0.0.0/0"
 
 # ─── Existing OCI Resource OCIDs ─────────────────────────────────────────────
 # Terraform imports these into state so it manages them without recreating.

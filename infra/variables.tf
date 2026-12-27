@@ -126,12 +126,6 @@ variable "ssh_allowed_cidr" {
   default     = "0.0.0.0/0"
 }
 
-variable "grafana_allowed_cidr" {
-  description = "CIDR allowed on port 3000 (Grafana). Restrict to your IP: e.g. '203.0.113.5/32'. Default allows all."
-  type        = string
-  default     = "0.0.0.0/0"
-}
-
 # ─── AWS ──────────────────────────────────────────────────────────────────────
 
 variable "aws_region" {

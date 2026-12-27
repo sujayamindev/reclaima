@@ -20,19 +20,29 @@ resource "oci_core_network_security_group_security_rule" "ssh" {
   }
 }
 
-resource "oci_core_network_security_group_security_rule" "grafana" {
+# Used by another service on this VM, not by Reclaima. Imported so the code
+# matches the live rules; its description stays as set in OCI.
+import {
+  to = oci_core_network_security_group_security_rule.other_service
+  id = "networkSecurityGroups/${oci_core_network_security_group.backend.id}/securityRules/1CDC42"
+}
+
+resource "oci_core_network_security_group_security_rule" "other_service" {
   network_security_group_id = oci_core_network_security_group.backend.id
   direction                 = "INGRESS"
   protocol                  = "6"
-  source                    = var.grafana_allowed_cidr
+  source                    = "0.0.0.0/0"
   source_type               = "CIDR_BLOCK"
-  description               = "Grafana monitoring dashboard"
 
   tcp_options {
     destination_port_range {
-      min = 3000
-      max = 3000
+      min = 8444
+      max = 8444
     }
+  }
+
+  lifecycle {
+    ignore_changes = [description]
   }
 }
 
