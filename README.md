@@ -174,7 +174,7 @@ A deployment can pass every CI check, build a valid image, and still fail to sta
                                 └───────────────────────────────┘
 ```
 
-Secret Scan gates all downstream jobs — if Gitleaks finds a credential in any commit being pushed or proposed, nothing else runs. Backend CI and the KrakenD check must pass before Docker Build starts; Mobile CI runs alongside and does not hold up a backend deploy. Build and deploy only run on `main` — on a push that changes `backend/`, `deploy/` or `krakend.tmpl` since the last successful deploy, or on a manual run with `deploy` set to true.
+Secret Scan gates all downstream jobs — if Gitleaks finds a credential in any commit being pushed or proposed, nothing else runs. Backend CI and the KrakenD check must pass before Docker Build starts; Mobile CI runs alongside and does not hold up a backend deploy. On `main` it runs only when the app, the CI scripts or the workflow changed since it last passed, when its last run failed, or when a new app version is waiting to be released. Build and deploy only run on `main` — on a push that changes `backend/`, `deploy/` or `krakend.tmpl` since the last successful deploy, or on a manual run with `deploy` set to true.
 
 Signed Android APKs are published on the [Releases](https://github.com/sujayamindev/reclaima/releases) page. To release, raise both parts of `version` in `mobile/pubspec.yaml` (for example `1.0.2+2`) and merge to `main`: once Mobile CI and any backend deploy succeed, the pipeline tags the commit and publishes the APK.
 
