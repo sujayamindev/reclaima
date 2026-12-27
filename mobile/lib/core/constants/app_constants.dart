@@ -11,7 +11,7 @@ class ApiConstants {
   // Override at build time with --dart-define=API_BASE_URL=... (used by E2E tests).
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://168.138.170.92:8000/api/v1',
+    defaultValue: 'https://api.reclaima.sujaya.dev/api/v1',
   );
 
   // For Android emulator to access host machine
@@ -35,7 +35,8 @@ class ApiConstants {
 /// App configuration constants
 class AppConstants {
   static const String appName = 'Reclaima';
-  static const String appVersion = '1.0.0';
+  // Must match `version` in pubspec.yaml; CI checks this.
+  static const String appVersion = '1.0.2';
 
   // File upload limits
   static const int maxFileSizeMB = 20;

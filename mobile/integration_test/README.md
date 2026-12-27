@@ -81,12 +81,10 @@ Credentials are injected via `--dart-define` (never committed) and read in
 
 ## Notes & deferred scope
 
-- **Cleartext HTTP**: the app talks to the VM over `http://`. The debug
-  AndroidManifest (`android/app/src/debug/AndroidManifest.xml`) enables
-  `usesCleartextTraffic` for the test build only; production is untouched.
-  (Heads-up: production targets API 28+ with no cleartext allowance, so the
-  release build may not reach an `http://` backend — worth confirming
-  separately.)
+- **Cleartext HTTP**: the app talks to the production API over HTTPS, but the
+  local test helper uses `http://`. The debug AndroidManifest
+  (`android/app/src/debug/AndroidManifest.xml`) enables `usesCleartextTraffic`
+  for the test build only; production is untouched.
 - **Google / Apple sign-in** are not automated (native OAuth chooser; Apple is
   "coming soon" in-app). Email/password only.
 - **Receipts/claims** need the `image_picker` native-picker problem solved
