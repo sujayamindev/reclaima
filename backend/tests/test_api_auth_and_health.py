@@ -1,8 +1,10 @@
+import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import settings
+from app.db import session as db_session
 from app.db.session import get_db
 from app.main import app
 
@@ -38,7 +40,26 @@ def test_health_check_db_failure(monkeypatch):
     else:
         app.dependency_overrides.pop(get_db, None)
     assert response.status_code == 200
-    assert response.json()["status"] == "degraded"
+    assert response.json() == {"status": "degraded"}
+
+
+def test_get_db_closes_the_session_when_a_request_fails(monkeypatch):
+    class FakeSession:
+        closed = False
+
+        def close(self):
+            self.closed = True
+
+    fake = FakeSession()
+    monkeypatch.setattr(db_session, "SessionLocal", lambda: fake)
+
+    dependency = get_db()
+    assert next(dependency) is fake
+    assert not fake.closed
+
+    with pytest.raises(SQLAlchemyError):
+        dependency.throw(SQLAlchemyError("Simulated request failure"))
+    assert fake.closed
 
 
 def test_global_exception_handlers_hide_details(monkeypatch):

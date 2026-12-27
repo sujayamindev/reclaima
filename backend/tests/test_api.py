@@ -51,9 +51,8 @@ def test_health_check():
     """Test health check endpoint."""
     response = client.get("/api/v1/health")
     assert response.status_code == 200
-    data = response.json()
-    assert "status" in data
-    assert "version" in data
+    # Public endpoint: no version, database, Firebase or AWS details.
+    assert response.json() == {"status": "healthy"}
 
 
 def test_readiness_check():
