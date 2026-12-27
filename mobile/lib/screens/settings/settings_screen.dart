@@ -27,7 +27,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _loadAppVersion() async {
     if (mounted) {
       setState(() {
-        _appVersion = '1.0.0';
+        _appVersion = AppConstants.appVersion;
       });
     }
   }

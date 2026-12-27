@@ -11,7 +11,6 @@ runcmd:
   # OS firewall — mirror the NSG inbound rules in oci_nsg.tf
   # firewalld is the default on Oracle Linux 9 and runs alongside NSG rules.
   - firewall-cmd --permanent --add-port=22/tcp
-  - firewall-cmd --permanent --add-port=8000/tcp
   - firewall-cmd --permanent --add-port=3000/tcp
   - firewall-cmd --reload
 

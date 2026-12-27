@@ -153,11 +153,12 @@ services:
       start_period: 15s
 
   krakend:
-    image: devopsfaith/krakend:2.6.0
+    image: krakend:3.0.8
     container_name: smart-receipt-gateway-prod
     restart: always
     ports:
-      - "${API_PORT:-8000}:8080" # Map host port to KrakenD port 8080
+      # Only nginx on this host connects here; it serves the API over HTTPS.
+      - "127.0.0.1:${API_PORT:-8000}:8080"
     environment:
       FC_ENABLE: "1"
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?FIREBASE_PROJECT_ID is required}
