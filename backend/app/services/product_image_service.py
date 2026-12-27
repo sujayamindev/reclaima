@@ -17,6 +17,9 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
+# httpx logs every URL, and these contain the product name.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
 # ---------------------------------------------------------------------------
 # Brave Search constants
 # ---------------------------------------------------------------------------
@@ -164,7 +167,7 @@ class MockProductImageService(BaseProductImageService):
         logger.info("MockProductImageService initialized (placeholder mode)")
 
     async def search_product_image(self, query: str) -> Optional[Dict[str, str]]:
-        logger.debug(f"[MOCK] Product image search for: {query}")
+        logger.debug("[MOCK] Product image search")
         return {
             "imageUrl": "https://via.placeholder.com/300x300.png?text=Product",
             "title": query,
@@ -172,7 +175,7 @@ class MockProductImageService(BaseProductImageService):
         }
 
     def search_product_image_sync(self, query: str) -> Optional[Dict[str, str]]:
-        logger.debug(f"[MOCK] Sync product image search for: {query}")
+        logger.debug("[MOCK] Sync product image search")
         return {
             "imageUrl": "https://via.placeholder.com/300x300.png?text=Product",
             "title": query,
@@ -204,7 +207,7 @@ class BraveProductImageService(BaseProductImageService):
         if not search_query:
             return None
 
-        logger.info(f"Brave image search: {search_query!r}  (raw: {query!r})")
+        logger.info("Brave image search")
 
         try:
             headers = {
@@ -229,7 +232,7 @@ class BraveProductImageService(BaseProductImageService):
 
             results = data.get("results", [])
             if not results:
-                logger.info(f"No image results for: {search_query!r}")
+                logger.info("Brave returned no images")
                 return None
 
             # 1. Prefer images from trusted domains
@@ -245,23 +248,17 @@ class BraveProductImageService(BaseProductImageService):
                         "title": item.get("title", query),
                         "source": item.get("source", ""),
                     }
-                    logger.info(
-                        f"Brave selected trusted image for {search_query!r}: "
-                        f"{result['imageUrl'][:80]}..."
-                    )
+                    logger.info("Brave returned a trusted image")
                     return result
 
-            logger.info(f"No trusted image URL found for: {search_query!r}")
+            logger.info("Brave returned no trusted image")
             return None
 
         except httpx.HTTPStatusError as exc:
-            logger.error(
-                f"Brave Search HTTP error: {exc.response.status_code} — "
-                f"{exc.response.text[:200]}"
-            )
+            logger.error(f"Brave Search HTTP error: {exc.response.status_code}")
             return None
         except Exception as exc:
-            logger.exception(f"Brave Search failed: {type(exc).__name__}: {exc}")
+            logger.error(f"Brave Search failed: {type(exc).__name__}")
             return None
 
     def search_product_image_sync(self, query: str) -> Optional[Dict[str, str]]:
@@ -276,7 +273,7 @@ class BraveProductImageService(BaseProductImageService):
         if not search_query:
             return None
 
-        logger.info(f"Brave image search (sync): {search_query!r}")
+        logger.info("Brave image search (sync)")
 
         try:
             headers = {
@@ -319,13 +316,10 @@ class BraveProductImageService(BaseProductImageService):
             return None
 
         except httpx.HTTPStatusError as exc:
-            logger.error(
-                f"Brave Search (sync) HTTP error: {exc.response.status_code} — "
-                f"{exc.response.text[:200]}"
-            )
+            logger.error(f"Brave Search (sync) HTTP error: {exc.response.status_code}")
             return None
         except Exception as exc:
-            logger.exception(f"Brave Search (sync) failed: {type(exc).__name__}: {exc}")
+            logger.error(f"Brave Search (sync) failed: {type(exc).__name__}")
             return None
 
     @staticmethod

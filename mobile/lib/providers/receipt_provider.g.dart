@@ -36,7 +36,7 @@ final class ReceiptControllerProvider
   ReceiptController create() => ReceiptController();
 }
 
-String _$receiptControllerHash() => r'e665a2c9a2c9ecfa859f436aa34f854535b305c1';
+String _$receiptControllerHash() => r'e84dc07e9f682748733eaedbcbd371ff1696451c';
 
 /// Receipt Controller
 

@@ -463,7 +463,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                       isDark,
                       icon: Symbols.phone_rounded,
                       title: 'Contact Number',
-                      hintText: '+1 234 567 8900',
+                      hintText: 'Include your country code',
                       controller: _contactController,
                       keyboardType: TextInputType.phone,
                       validator: Validators.phone,

@@ -10,6 +10,11 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 
+def loggable_key(object_key: str) -> str:
+    """Return an S3 key without its file name, which the user may have chosen."""
+    return object_key.rpartition("/")[0]
+
+
 class MockS3Service:
     """Mock S3 service for development without AWS credentials."""
 
@@ -49,7 +54,7 @@ class MockS3Service:
         self.modified[object_key] = datetime.now(timezone.utc)
 
         logger.info(
-            f"[MOCK] Uploaded file to S3: {object_key} ({len(file_content)} bytes, {content_type})"
+            f"[MOCK] Uploaded file to S3: {loggable_key(object_key)} ({len(file_content)} bytes, {content_type})"
         )
 
         return object_key
@@ -75,7 +80,7 @@ class MockS3Service:
         mock_url = f"https://mock-s3.amazonaws.com/{self.bucket_name}/{object_key}?expires={expiration}"
 
         logger.info(
-            f"[MOCK] Generated pre-signed URL for: {object_key} (expires in {expiration}s)"
+            f"[MOCK] Generated pre-signed URL for: {loggable_key(object_key)} (expires in {expiration}s)"
         )
 
         return mock_url
@@ -94,10 +99,10 @@ class MockS3Service:
 
         if file_content:
             logger.info(
-                f"[MOCK] Retrieved file from S3: {object_key} ({len(file_content)} bytes)"
+                f"[MOCK] Retrieved file from S3: {loggable_key(object_key)} ({len(file_content)} bytes)"
             )
         else:
-            logger.warning(f"[MOCK] File not found in S3: {object_key}")
+            logger.warning(f"[MOCK] File not found in S3: {loggable_key(object_key)}")
 
         return file_content
 
@@ -113,10 +118,12 @@ class MockS3Service:
         """
         if object_key in self.storage:
             del self.storage[object_key]
-            logger.info(f"[MOCK] Deleted file from S3: {object_key}")
+            logger.info(f"[MOCK] Deleted file from S3: {loggable_key(object_key)}")
             return True
         else:
-            logger.warning(f"[MOCK] File not found for deletion: {object_key}")
+            logger.warning(
+                f"[MOCK] File not found for deletion: {loggable_key(object_key)}"
+            )
             return False
 
     def delete_files_bulk(self, object_keys: list[str]) -> dict[str, bool]:
@@ -153,7 +160,7 @@ class MockS3Service:
             True if file exists, False otherwise
         """
         exists = object_key in self.storage
-        logger.debug(f"[MOCK] File exists check: {object_key} = {exists}")
+        logger.debug(f"[MOCK] File exists check: {loggable_key(object_key)} = {exists}")
         return exists
 
     def list_files(self, prefix: str) -> list[tuple[str, datetime]]:
@@ -214,7 +221,7 @@ class RealS3Service:
                 kwargs["Tagging"] = "&".join(f"{k}={v}" for k, v in tags.items())
             self.s3_client.put_object(**kwargs)
             logger.info(
-                f"Uploaded file to S3: {object_key} ({len(file_content)} bytes)"
+                f"Uploaded file to S3: {loggable_key(object_key)} ({len(file_content)} bytes)"
             )
             return object_key
         except self.ClientError as e:
@@ -244,7 +251,7 @@ class RealS3Service:
                 Params={"Bucket": self.bucket_name, "Key": object_key},
                 ExpiresIn=expiration,
             )
-            logger.info(f"Generated pre-signed URL for: {object_key}")
+            logger.debug(f"Generated pre-signed URL for: {loggable_key(object_key)}")
             return url
         except self.ClientError as e:
             logger.error(f"Failed to generate pre-signed URL: {e}")
@@ -265,11 +272,11 @@ class RealS3Service:
                 Bucket=self.bucket_name, Key=object_key
             )
             content = response["Body"].read()
-            logger.info(f"Retrieved file from S3: {object_key}")
+            logger.info(f"Retrieved file from S3: {loggable_key(object_key)}")
             return content
         except self.ClientError as e:
             if e.response["Error"]["Code"] == "NoSuchKey":
-                logger.warning(f"File not found in S3: {object_key}")
+                logger.warning(f"File not found in S3: {loggable_key(object_key)}")
                 return None
             logger.error(f"Failed to get file from S3: {e}")
             raise
@@ -286,7 +293,7 @@ class RealS3Service:
         """
         try:
             self.s3_client.delete_object(Bucket=self.bucket_name, Key=object_key)
-            logger.info(f"Deleted file from S3: {object_key}")
+            logger.info(f"Deleted file from S3: {loggable_key(object_key)}")
             return True
         except self.ClientError as e:
             logger.error(f"Failed to delete file from S3: {e}")
@@ -329,7 +336,7 @@ class RealS3Service:
                 for error in response.get("Errors", []):
                     results[error["Key"]] = False
                     logger.error(
-                        f"Failed to delete {error['Key']}: {error.get('Message', 'Unknown error')}"
+                        f"Failed to delete {loggable_key(error['Key'])}: {error.get('Message', 'Unknown error')}"
                     )
 
             # Mark any keys not in response as failed

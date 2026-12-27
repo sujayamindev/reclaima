@@ -182,7 +182,9 @@ def test_mock_llm_service_and_factory() -> None:
     assert service.clean_receipt_notes("  text  ") == "  text  "
     assert "iPhone" in service.extract_product_name("iPhone 13 IMEI 123")
     assert service.clean_store_name("BEST . BUY . INC") == "Best Buy"
-    assert service.clean_phone_number("123.456.7890") == "+1 (123) 456-7890"
+    assert service.clean_phone_number("123.456.7890") == "(123) 456-7890"
+    assert service.clean_phone_number("1 123 456 7890") == "+1 (123) 456-7890"
+    assert service.clean_phone_number("011 2345678") == "(011) 234-5678"
     assert service.clean_email("INFO @ SHOP . COM") == "info@shop.com"
     assert "Los Angeles" in service.clean_address("123 main st los angeles ca")
 

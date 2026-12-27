@@ -202,9 +202,9 @@ class MockLLMService(BaseLLMService):
         if len(digits) < 7 or len(digits) > 15:
             return text
 
-        # Format US/Canada numbers (10 or 11 digits)
+        # A missing country code is not guessed
         if len(digits) == 10:
-            return f"+1 ({digits[:3]}) {digits[3:6]}-{digits[6:]}"
+            return f"({digits[:3]}) {digits[3:6]}-{digits[6:]}"
         elif len(digits) == 11 and digits[0] == "1":
             return f"+1 ({digits[1:4]}) {digits[4:7]}-{digits[7:]}"
 
@@ -388,9 +388,7 @@ class BedrockLLMService(BaseLLMService):
 
             result = json.loads(raw["body"].read())
             product_name = result["content"][0]["text"].strip()
-            logger.info(
-                f"Bedrock product name extraction: '{text[:50]}...' → '{product_name}'"
-            )
+            logger.info("Bedrock product name extraction complete")
             return product_name
 
         except Exception as exc:
@@ -434,7 +432,7 @@ class BedrockLLMService(BaseLLMService):
 
             result = json.loads(raw["body"].read())
             cleaned = result["content"][0]["text"].strip()
-            logger.info(f"Bedrock store name: '{text}' → '{cleaned}'")
+            logger.info("Bedrock store name cleanup complete")
             return cleaned
 
         except Exception as exc:
@@ -477,7 +475,7 @@ class BedrockLLMService(BaseLLMService):
 
             result = json.loads(raw["body"].read())
             cleaned = result["content"][0]["text"].strip()
-            logger.info(f"Bedrock phone: '{text}' → '{cleaned}'")
+            logger.info("Bedrock phone cleanup complete")
             return cleaned
 
         except Exception as exc:
@@ -520,7 +518,7 @@ class BedrockLLMService(BaseLLMService):
 
             result = json.loads(raw["body"].read())
             cleaned = result["content"][0]["text"].strip()
-            logger.info(f"Bedrock email: '{text}' → '{cleaned}'")
+            logger.info("Bedrock email cleanup complete")
             return cleaned
 
         except Exception as exc:
@@ -563,7 +561,7 @@ class BedrockLLMService(BaseLLMService):
 
             result = json.loads(raw["body"].read())
             cleaned = result["content"][0]["text"].strip()
-            logger.info(f"Bedrock address: '{text[:50]}...' → '{cleaned[:50]}...'")
+            logger.info("Bedrock address cleanup complete")
             return cleaned
 
         except Exception as exc:

@@ -82,6 +82,40 @@
       ]
     },
     {
+      "endpoint": "/api/v1/auth/me/export",
+      "method": "GET",
+      "output_encoding": "no-op",
+      "input_headers": [
+        "*"
+      ],
+      "extra_config": {
+        "qos/ratelimit/router": {
+          "client_max_rate": 0.083,
+          "client_capacity": 1,
+          "strategy": "ip"
+        },
+        "auth/validator": {
+          "alg": "RS256",
+          "jwk_url": "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
+          "issuer": "https://securetoken.google.com/{{ env "FIREBASE_PROJECT_ID" }}",
+          "audience": ["{{ env "FIREBASE_PROJECT_ID" }}"],
+          "cache": true
+        }
+      },
+      "backend": [
+        {
+          "url_pattern": "/api/v1/auth/me/export",
+          "encoding": "no-op",
+          "sd": "static",
+          "method": "GET",
+          "host": [
+            "http://backend:8000"
+          ],
+          "disable_host_sanitize": false
+        }
+      ]
+    },
+    {
       "endpoint": "/api/v1/auth/me",
       "method": "PATCH",
       "output_encoding": "no-op",
@@ -435,8 +469,8 @@
       ],
       "extra_config": {
         "qos/ratelimit/router": {
-          "client_max_rate": 1.66,
-          "client_capacity": 8,
+          "client_max_rate": 10,
+          "client_capacity": 100,
           "strategy": "ip"
         },
         "auth/validator": {
@@ -469,8 +503,8 @@
       ],
       "extra_config": {
         "qos/ratelimit/router": {
-          "client_max_rate": 1.66,
-          "client_capacity": 8,
+          "client_max_rate": 10,
+          "client_capacity": 100,
           "strategy": "ip"
         },
         "auth/validator": {

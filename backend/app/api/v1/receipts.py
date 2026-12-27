@@ -5,7 +5,16 @@ Receipt routes - Upload, manage, and process receipts.
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -56,6 +65,7 @@ router = APIRouter(prefix="/receipts", tags=["Receipts"])
 )
 async def create_receipt(
     receipt_data: ReceiptCreate,
+    background_tasks: BackgroundTasks,
     current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -92,6 +102,10 @@ async def create_receipt(
             )
 
     receipt = receipt_service.create_receipt(db, user_id, receipt_data)
+    if len(receipt_data.line_items) > 1:
+        background_tasks.add_task(
+            receipt_service.add_missing_product_images, str(receipt.id)
+        )
     return receipt
 
 

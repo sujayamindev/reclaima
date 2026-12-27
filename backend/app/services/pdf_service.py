@@ -4,9 +4,11 @@ Creates professional PDFs with receipt details, warranty information, and user d
 """
 
 import logging
+import re
 from datetime import datetime, timezone
 from html import escape
 from io import BytesIO
+from pathlib import Path
 from typing import Any, List, Optional, Protocol, Sequence
 
 from PIL import Image as PILImage
@@ -18,6 +20,9 @@ from reportlab.lib.styles import (  # type: ignore[import-untyped]
     getSampleStyleSheet,
 )
 from reportlab.lib.units import inch  # type: ignore[import-untyped]
+from reportlab.pdfbase import pdfmetrics  # type: ignore[import-untyped]
+from reportlab.pdfbase.ttfonts import TTFont  # type: ignore[import-untyped]
+from reportlab.pdfgen.canvas import Canvas  # type: ignore[import-untyped]
 from reportlab.platypus import (
     Image as RLImage,
 )
@@ -48,6 +53,68 @@ TEXT_SECONDARY = colors.HexColor("#6B7280")
 BORDER_COLOR = colors.HexColor("#E5E7EB")
 WARNING_COLOR = colors.HexColor("#F59E0B")
 ERROR_COLOR = colors.HexColor("#EF4444")
+
+# Helvetica has no Sinhala or Tamil letters.
+_FONT_DIR = Path(__file__).resolve().parents[2] / "assets" / "fonts"
+SINHALA_FONT = "NotoSansSinhala"
+TAMIL_FONT = "NotoSansTamil"
+for _font in (SINHALA_FONT, TAMIL_FONT):
+    pdfmetrics.registerFont(TTFont(_font, _FONT_DIR / f"{_font}-Regular.ttf"))
+
+_VALUE_WIDTH = 4.2 * inch
+_CELL_PADDING = 6  # ReportLab's default
+
+_SINHALA = r"\u0d80-\u0dff"
+_TAMIL = r"\u0b80-\u0bff"
+_SINHALA_OR_TAMIL = re.compile(f"[{_SINHALA}{_TAMIL}]")
+_SCRIPT_CHANGE = re.compile(
+    f"(?<=[{_SINHALA}])(?=[^{_SINHALA}\\s]*[{_TAMIL}])"
+    f"|(?<=[{_TAMIL}])(?=[^{_TAMIL}\\s]*[{_SINHALA}])"
+)
+
+
+def _with_fonts(line: str) -> str:
+    """
+    Return markup that sets each word in a font that has its letters.
+
+    ReportLab shapes a word at a time and can't handle two fonts in one word, so
+    a word that mixes both scripts is split in two.
+    """
+    words = []
+    for word in _SCRIPT_CHANGE.sub(" ", line).split():
+        if re.search(f"[{_TAMIL}]", word):
+            font = TAMIL_FONT
+        elif re.search(f"[{_SINHALA}]", word):
+            font = SINHALA_FONT
+        else:
+            font = "Helvetica"
+        words.append(f'<font name="{font}">{escape(word, quote=False)}</font>')
+    return " ".join(words)
+
+
+def _value_paragraph(value: Any, style: ParagraphStyle) -> Paragraph:
+    """Build a paragraph from plain text, keeping the line breaks in it."""
+    lines = str(value).splitlines()
+    if not _SINHALA_OR_TAMIL.search(str(value)):
+        markup = "<br/>".join(escape(line, quote=False) for line in lines)
+        return Paragraph(markup, style)
+
+    # Shaping joins and reorders letters, which both scripts need. It only works
+    # if the paragraph's own font supports it, and Helvetica doesn't.
+    shaped = ParagraphStyle(
+        f"{style.name}Shaped", parent=style, fontName=SINHALA_FONT, shaping=1
+    )
+    markup = "<br/>".join(map(_with_fonts, lines))
+    try:
+        # ReportLab fails on a few impossible letter combinations. Imperfect
+        # letters are better than no claim, so try it out first.
+        paragraph = Paragraph(markup, shaped)
+        paragraph.wrap(_VALUE_WIDTH - 2 * _CELL_PADDING, A4[1])
+        paragraph.drawOn(Canvas(BytesIO()), 0, 0)
+    except Exception as e:
+        logger.warning(f"Could not shape text for the PDF: {type(e).__name__}")
+        shaped.shaping = 0
+    return Paragraph(markup, shaped)
 
 
 class PdfGenerationService:
@@ -168,17 +235,12 @@ class PdfGenerationService:
         cells = [
             [
                 label,
-                Paragraph(
-                    "<br/>".join(
-                        escape(line, quote=False) for line in str(value).splitlines()
-                    ),
-                    value_style,
-                ),
+                _value_paragraph(value, value_style),
             ]
             for label, value in rows
         ]
         # splitInRow lets a value that is taller than a page continue on the next.
-        return Table(cells, colWidths=[1.8 * inch, 4.2 * inch], splitInRow=1)
+        return Table(cells, colWidths=[1.8 * inch, _VALUE_WIDTH], splitInRow=1)
 
     def _add_page_footer(self, canvas_obj, doc, footer_text: str):
         """

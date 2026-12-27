@@ -8,7 +8,7 @@ import logging
 import os
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import List, Optional, cast
+from typing import Callable, List, Optional, cast
 
 from dateutil.relativedelta import relativedelta  # type: ignore[import-untyped]
 from sqlalchemy import and_
@@ -16,10 +16,16 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import settings
 from app.core.dates import parse_receipt_date
+from app.db.session import SessionLocal
 from app.models import Receipt, ReceiptImage, ReceiptStatus
 from app.models.claim_document import ClaimDocument
 from app.models.receipt_line_item import ReceiptLineItem
-from app.schemas import ReceiptCreate, ReceiptLineItemUpdate, ReceiptUpdate
+from app.schemas import (
+    MAX_ITEMS_PER_RECEIPT,
+    ReceiptCreate,
+    ReceiptLineItemUpdate,
+    ReceiptUpdate,
+)
 from app.services.llm_service import create_llm_service
 from app.services.s3_service import get_s3_service
 from app.services.textract_service import get_textract_service
@@ -126,6 +132,16 @@ class ReceiptService:
             )
             db.add(back_image)
 
+        line_items = [
+            self._new_line_item(receipt, index, item.model_dump(exclude_unset=True))
+            for index, item in enumerate(receipt_data.line_items)
+        ]
+        if line_items:
+            # The app shows the first item straight away. The caller looks up
+            # pictures for the others with add_missing_product_images().
+            self._add_product_image(line_items[0])
+            db.add_all(line_items)
+
         db.commit()
         db.refresh(receipt)
 
@@ -215,7 +231,7 @@ class ReceiptService:
         safe_name = os.path.basename(file_name)
         s3_object_key = f"users/{user_id}/receipts/{session_id}/{safe_name}"
 
-        logger.info(f"OCR extract: uploading to {s3_object_key}")
+        logger.info(f"OCR extract: uploading for session {session_id}")
         self.s3_service.upload_file(file_content, s3_object_key, content_type)
 
         result: dict = {
@@ -244,10 +260,7 @@ class ReceiptService:
                     try:
                         purchase_date = parse_receipt_date(extracted["purchase_date"])
                     except (ValueError, TypeError, OverflowError):
-                        logger.warning(
-                            f"OCR extract: could not parse purchase_date: "
-                            f"{extracted['purchase_date']!r}"
-                        )
+                        logger.warning("OCR extract: could not parse the purchase date")
 
                 total_amount = None
                 if extracted.get("total_amount") is not None:
@@ -279,17 +292,17 @@ class ReceiptService:
                 )
                 logger.info(
                     f"OCR extract succeeded for user {user_id}, "
-                    f"s3_key={s3_object_key}"
+                    f"session={session_id}"
                 )
             else:
                 logger.warning(
                     f"OCR extract: Textract returned non-success for "
-                    f"s3_key={s3_object_key}"
+                    f"session={session_id}"
                 )
         except Exception as exc:
             logger.error(
                 f"OCR extract error for user {user_id}, "
-                f"s3_key={s3_object_key}: {exc}"
+                f"session={session_id}: {type(exc).__name__}"
             )
 
         return result
@@ -327,7 +340,7 @@ class ReceiptService:
             file_content, file_name, content_type = front_image_data
             front_s3_key = f"users/{user_id}/receipts/{session_id}/front_{os.path.basename(file_name)}"
 
-            logger.info(f"OCR extract: uploading front image to {front_s3_key}")
+            logger.info(f"OCR extract: uploading front image for session {session_id}")
             self.s3_service.upload_file(file_content, front_s3_key, content_type)
 
             try:
@@ -336,7 +349,7 @@ class ReceiptService:
                     f"OCR extract: front image processed, status={front_ocr_result.get('status')}"
                 )
             except Exception as exc:
-                logger.error(f"OCR extract error for front image: {exc}")
+                logger.error(f"OCR extract error for front image: {type(exc).__name__}")
 
         # Process back image
         back_s3_key = None
@@ -345,7 +358,7 @@ class ReceiptService:
             file_content, file_name, content_type = back_image_data
             back_s3_key = f"users/{user_id}/receipts/{session_id}/back_{os.path.basename(file_name)}"
 
-            logger.info(f"OCR extract: uploading back image to {back_s3_key}")
+            logger.info(f"OCR extract: uploading back image for session {session_id}")
             self.s3_service.upload_file(file_content, back_s3_key, content_type)
 
             try:
@@ -354,7 +367,7 @@ class ReceiptService:
                     f"OCR extract: back image processed, status={back_ocr_result.get('status')}"
                 )
             except Exception as exc:
-                logger.error(f"OCR extract error for back image: {exc}")
+                logger.error(f"OCR extract error for back image: {type(exc).__name__}")
 
         # Merge OCR results (prefer front image data for main fields)
         result: dict = {
@@ -407,10 +420,7 @@ class ReceiptService:
             try:
                 purchase_date = parse_receipt_date(extracted["purchase_date"])
             except (ValueError, TypeError, OverflowError):
-                logger.warning(
-                    f"OCR extract: could not parse purchase_date: "
-                    f"{extracted['purchase_date']!r}"
-                )
+                logger.warning("OCR extract: could not parse the purchase date")
 
         total_amount = None
         if extracted.get("total_amount") is not None:
@@ -439,10 +449,7 @@ class ReceiptService:
             }
         )
 
-        logger.info(
-            f"OCR extract succeeded for user {user_id}, session={session_id}, "
-            f"front={front_s3_key}, back={back_s3_key}"
-        )
+        logger.info(f"OCR extract succeeded for user {user_id}, session={session_id}")
 
         return result
 
@@ -657,9 +664,7 @@ class ReceiptService:
                             parse_receipt_date(extracted["purchase_date"]),
                         )
                     except (ValueError, TypeError, OverflowError):
-                        logger.warning(
-                            f"Could not parse purchase_date: {extracted['purchase_date']!r}"
-                        )
+                        logger.warning("Could not parse the purchase date")
 
                 # ── total amount ─────────────────────────────────────────────
                 if extracted.get("total_amount") is not None:
@@ -703,46 +708,31 @@ class ReceiptService:
 
                 ocr_line_items_data = extracted.get("line_items", [])
                 created_line_items: List[ReceiptLineItem] = []
-                total_item_count = 0
 
-                # Split multi-quantity items into separate records
-                for item_data in ocr_line_items_data:
-                    qty = item_data.get("quantity", 1)
-                    # Default to 1 if quantity is invalid
-                    if not isinstance(qty, int) or qty <= 0:
-                        qty = 1
-
-                    row_index = item_data.get("row_index", 0)
-
-                    # Create qty separate records, each representing 1 physical unit
-                    for _ in range(qty):
-                        total_item_count += 1
-
-                        # Enforce 10-item limit per receipt
-                        if total_item_count > 10:
-                            logger.warning(
-                                f"Receipt {receipt.id} exceeds 10-item limit. "
-                                f"Truncating at 10 items."
-                            )
-                            break
-
-                        line_item = ReceiptLineItem(
-                            id=str(uuid.uuid4()),
-                            receipt_id=receipt.id,
-                            row_index=row_index,  # Same row_index for grouped display
-                            product_code=item_data.get("product_code"),
-                            item_description=item_data.get("item_description"),
-                            unit_price=item_data.get("unit_price"),
-                            warranty_period_months=item_data.get(
-                                "warranty_period_months"
-                            ),
-                        )
-                        db.add(line_item)
-                        created_line_items.append(line_item)
-
-                    # Break outer loop if limit reached
-                    if total_item_count >= 10:
-                        break
+                # One record per physical unit. Units of the same row share its
+                # row_index, so the app can group them.
+                units = [
+                    item_data
+                    for item_data in ocr_line_items_data
+                    for _ in range(max(item_data.get("quantity") or 1, 1))
+                ]
+                if len(units) > MAX_ITEMS_PER_RECEIPT:
+                    logger.warning(
+                        f"Receipt {receipt.id} has {len(units)} items. "
+                        f"Keeping the first {MAX_ITEMS_PER_RECEIPT}."
+                    )
+                for item_data in units[:MAX_ITEMS_PER_RECEIPT]:
+                    line_item = ReceiptLineItem(
+                        id=str(uuid.uuid4()),
+                        receipt_id=receipt.id,
+                        row_index=item_data.get("row_index", 0),
+                        product_code=item_data.get("product_code"),
+                        item_description=item_data.get("item_description"),
+                        unit_price=item_data.get("unit_price"),
+                        warranty_period_months=item_data.get("warranty_period_months"),
+                    )
+                    db.add(line_item)
+                    created_line_items.append(line_item)
 
                 # OCR may emit a receipt-level product_name / warranty hint
                 # (e.g. single-product receipts, mock data, legacy format).
@@ -792,25 +782,7 @@ class ReceiptService:
                     None,
                 )
                 if _image_target:
-                    _query_name = (
-                        _image_target.product_name or _image_target.item_description
-                    )
-                    try:
-                        img_result = (
-                            self.product_image_service.search_product_image_sync(
-                                _query_name
-                            )
-                        )
-                        if img_result:
-                            _image_target.product_image_url = img_result.get("imageUrl")
-                            logger.info(
-                                f"Product image stored for line item {_image_target.id}: "
-                                f"{(_image_target.product_image_url or '')[:80]}"
-                            )
-                    except Exception as img_exc:
-                        logger.warning(
-                            f"Product image lookup failed for receipt {receipt_id}: {img_exc}"
-                        )
+                    self._add_product_image(_image_target)
 
                 logger.info(f"OCR successful for receipt: {receipt_id}")
             else:
@@ -829,12 +801,90 @@ class ReceiptService:
             return self.get_receipt(db, receipt_id, user_id)
 
         except Exception as e:
-            logger.error(f"OCR processing error for receipt {receipt_id}: {e}")
+            logger.error(
+                f"OCR processing error for receipt {receipt_id}: {type(e).__name__}"
+            )
             setattr(receipt, "ocr_retry_count", int(receipt.ocr_retry_count) + 1)
             setattr(receipt, "status", ReceiptStatus.OCR_FAILED)
             setattr(receipt, "last_ocr_attempt_at", datetime.now(timezone.utc))
             db.commit()
             return receipt
+
+    @staticmethod
+    def _new_line_item(
+        receipt: Receipt, row_index: int, fields: dict
+    ) -> ReceiptLineItem:
+        """Build a line item. Expiry dates count from the purchase date."""
+        warranty_months = fields.get("warranty_period_months")
+        return_days = fields.get("return_period_days")
+
+        warranty_expiry = None
+        return_expiry = None
+        if receipt.purchase_date:
+            if warranty_months:
+                warranty_expiry = receipt.purchase_date + relativedelta(
+                    months=warranty_months
+                )
+            if return_days:
+                return_expiry = receipt.purchase_date + timedelta(days=return_days)
+
+        return ReceiptLineItem(
+            id=str(uuid.uuid4()),
+            receipt_id=receipt.id,
+            row_index=row_index,
+            product_code=fields.get("product_code"),
+            item_description=fields.get("item_description"),
+            unit_price=fields.get("unit_price"),
+            product_name=fields.get("product_name"),
+            product_category=fields.get("product_category"),
+            warranty_period_months=warranty_months,
+            warranty_expiry_date=warranty_expiry,
+            return_period_days=return_days,
+            return_expiry_date=return_expiry,
+            warranty_lead_days_override=fields.get("warranty_lead_days_override"),
+            return_lead_days_override=fields.get("return_lead_days_override"),
+            warranty_reminder_enabled=fields.get("warranty_reminder_enabled", True),
+            return_reminder_enabled=fields.get("return_reminder_enabled", True),
+        )
+
+    def add_missing_product_images(
+        self, receipt_id: str, session_factory: Callable[[], Session] = SessionLocal
+    ) -> None:
+        """Look up a picture for every item of a receipt that has none.
+
+        Runs after the response has been sent, because it takes about a second
+        per item.
+        """
+        with session_factory() as db:
+            items = (
+                db.query(ReceiptLineItem)
+                .filter(
+                    ReceiptLineItem.receipt_id == receipt_id,
+                    ReceiptLineItem.product_image_url.is_(None),
+                    ReceiptLineItem.deleted_at.is_(None),
+                )
+                .order_by(ReceiptLineItem.row_index)
+                .all()
+            )
+            for item in items:
+                self._add_product_image(item)
+                db.commit()
+
+    def _add_product_image(self, item: ReceiptLineItem) -> None:
+        """Look up a picture for an item. A failure must never block a save."""
+        name = item.product_name or item.item_description
+        if not name:
+            return
+        try:
+            result = self.product_image_service.search_product_image_sync(name)
+            if result:
+                item.product_image_url = result.get("imageUrl")
+                logger.info(f"Product image stored for line item {item.id}")
+        except Exception as exc:
+            logger.warning(
+                f"Product image lookup failed for line item {item.id}: "
+                f"{type(exc).__name__}"
+            )
 
     def create_line_item(
         self,
@@ -866,59 +916,13 @@ class ReceiptService:
         )
 
         fields = item_data.model_dump(exclude_unset=True)
-        warranty_months = fields.get("warranty_period_months")
-        return_days = fields.get("return_period_days")
-
-        warranty_expiry = None
-        return_expiry = None
-        if receipt.purchase_date:
-            if warranty_months:
-                warranty_expiry = receipt.purchase_date + relativedelta(
-                    months=warranty_months
-                )
-            if return_days:
-                return_expiry = receipt.purchase_date + timedelta(days=return_days)
-
-        line_item = ReceiptLineItem(
-            id=str(uuid.uuid4()),
-            receipt_id=receipt_id,
-            row_index=existing_count,
-            product_code=fields.get("product_code"),
-            item_description=fields.get("item_description"),
-            unit_price=fields.get("unit_price"),
-            product_name=fields.get("product_name"),
-            product_category=fields.get("product_category"),
-            warranty_period_months=warranty_months,
-            warranty_expiry_date=warranty_expiry,
-            return_period_days=return_days,
-            return_expiry_date=return_expiry,
-            warranty_lead_days_override=fields.get("warranty_lead_days_override"),
-            return_lead_days_override=fields.get("return_lead_days_override"),
-            warranty_reminder_enabled=fields.get("warranty_reminder_enabled", True),
-            return_reminder_enabled=fields.get("return_reminder_enabled", True),
-        )
+        line_item = self._new_line_item(receipt, existing_count, fields)
         db.add(line_item)
 
         # ── Product image lookup ─────────────────────────────────────────
         # Best-effort: fetch a product image from Brave for the new item.
         # Failure must never block the save.
-        _query_name = line_item.product_name or line_item.item_description
-        if _query_name:
-            try:
-                img_result = self.product_image_service.search_product_image_sync(
-                    _query_name
-                )
-                if img_result:
-                    line_item.product_image_url = img_result.get("imageUrl")
-                    logger.info(
-                        f"Product image stored for new line item on receipt {receipt_id}: "
-                        f"{(line_item.product_image_url or '')[:80]}"
-                    )
-            except Exception as img_exc:
-                logger.warning(
-                    f"Product image lookup failed for new line item on receipt "
-                    f"{receipt_id}: {img_exc}"
-                )
+        self._add_product_image(line_item)
 
         db.commit()
         db.refresh(line_item)
@@ -966,22 +970,8 @@ class ReceiptService:
         # ── Product image lookup ─────────────────────────────────────────
         # Fetch a product image when product_name is being set and the item
         # has no image yet (e.g. first save via the confirmation screen).
-        _new_name = update_fields.get("product_name") or line_item.product_name
-        if _new_name and not line_item.product_image_url:
-            try:
-                img_result = self.product_image_service.search_product_image_sync(
-                    _new_name
-                )
-                if img_result:
-                    line_item.product_image_url = img_result.get("imageUrl")
-                    logger.info(
-                        f"Product image stored for line item {item_id}: "
-                        f"{(line_item.product_image_url or '')[:80]}"
-                    )
-            except Exception as img_exc:
-                logger.warning(
-                    f"Product image lookup failed for line item {item_id}: {img_exc}"
-                )
+        if line_item.product_name and not line_item.product_image_url:
+            self._add_product_image(line_item)
 
         # Recompute expiry dates using the receipt's purchase_date as anchor
         purchase_date = receipt.purchase_date

@@ -106,6 +106,10 @@ class ReceiptLineItemResponse(BaseModel):
     )
 
 
+# Far more than a real receipt has. Stops a misread one from creating thousands.
+MAX_ITEMS_PER_RECEIPT = 100
+
+
 class ReceiptLineItemUpdate(BaseModel):
     """Partial update schema for a single line item."""
 
@@ -159,10 +163,16 @@ class ReceiptCreate(ReceiptBase):
     image(s) that were already uploaded to S3 via the ``/receipts/ocr-extract``
     endpoint. When at least one image key is provided, the receipt status is
     set to COMPLETED on creation instead of MANUAL_ENTRY.
+
+    ``line_items`` are saved together with the receipt, so either everything is
+    saved or nothing is.
     """
 
     s3_object_key: Optional[str] = None
     back_image_s3_key: Optional[str] = None
+    line_items: List[ReceiptLineItemUpdate] = Field(
+        default_factory=list, max_length=MAX_ITEMS_PER_RECEIPT
+    )
 
 
 class ReceiptUpdate(BaseModel):

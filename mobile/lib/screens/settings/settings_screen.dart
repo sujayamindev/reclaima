@@ -105,7 +105,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         isDark,
                         icon: Symbols.shield_rounded,
                         title: 'Data & Privacy',
-                        subtitle: 'Export data & policies',
+                        subtitle: 'Data export, terms & privacy policy',
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(

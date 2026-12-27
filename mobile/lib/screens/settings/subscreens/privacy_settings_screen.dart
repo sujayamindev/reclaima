@@ -1,11 +1,117 @@
 // coverage:ignore-file
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:path/path.dart' as p;
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_constants.dart';
+import '../../../core/utils/logger.dart';
+import '../../../providers/service_providers.dart';
+import '../../../services/export_service.dart';
+import '../../../widgets/app_snackbar.dart';
 
-class PrivacySettingsScreen extends StatelessWidget {
+class PrivacySettingsScreen extends ConsumerStatefulWidget {
   const PrivacySettingsScreen({super.key});
+
+  @override
+  ConsumerState<PrivacySettingsScreen> createState() =>
+      _PrivacySettingsScreenState();
+}
+
+class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
+  /// From 0 to 1 while an export is being made, otherwise null.
+  double? _exportProgress;
+
+  Future<void> _exportData() async {
+    if (_exportProgress != null) return;
+    setState(() => _exportProgress = 0);
+    try {
+      final export = await ref
+          .read(exportServiceProvider)
+          .create(
+            onProgress: (value) {
+              if (mounted) setState(() => _exportProgress = value);
+            },
+          );
+      if (!mounted) return;
+      setState(() => _exportProgress = null);
+      await _showExportReady(export);
+    } catch (e) {
+      logger.e('Data export failed: $e');
+      if (!mounted) return;
+      setState(() => _exportProgress = null);
+      AppSnackBar.showError(
+        context,
+        message:
+            'Could not export your data. Check your connection and try again.',
+      );
+    }
+  }
+
+  Future<void> _showExportReady(DataExport export) async {
+    final missing = export.missingFiles;
+    final action = await showDialog<Future<void> Function(File)>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Your data is ready'),
+        content: Text(
+          'The ZIP file has your profile, receipts, items and claims, with '
+          'their photos and PDFs. Keep it somewhere safe, because anyone who '
+          'has it can read it.'
+          '${missing == 0 ? '' : '\n\nMissing from the server: $missing '
+                    '${missing == 1 ? 'file' : 'files'}. '
+                    'data.json lists what is missing.'}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, _shareExport),
+            child: const Text('Share'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, _saveExport),
+            child: const Text('Save to phone'),
+          ),
+        ],
+      ),
+    );
+    if (action == null) return;
+    try {
+      await action(export.file);
+    } catch (e) {
+      logger.e('Could not save or share the data export: $e');
+      if (!mounted) return;
+      AppSnackBar.showError(context, message: 'Could not save the file.');
+    }
+  }
+
+  Future<void> _shareExport(File file) async {
+    await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
+  }
+
+  /// Lets the user pick a folder.
+  Future<void> _saveExport(File file) async {
+    final name = p.basename(file.path);
+    const mimeType = 'application/zip';
+    // The file can be too large to hold in memory.
+    final saved = FilePicker.supportsSaveFileFromStream
+        ? await FilePicker.saveFileFromStream(
+            fileName: name,
+            data: file.openRead().map(Uint8List.fromList),
+            mimeType: mimeType,
+          )
+        : await FilePicker.saveFile(
+            fileName: name,
+            bytes: await file.readAsBytes(),
+            mimeType: mimeType,
+          );
+    if (saved != null && mounted) {
+      AppSnackBar.showSuccess(context, message: 'Your data was saved.');
+    }
+  }
 
   Future<void> _launchUrl(String url) async {
     final uri = Uri.parse(url);
@@ -142,6 +248,29 @@ class PrivacySettingsScreen extends StatelessWidget {
           ),
           child: Column(
             children: [
+              _buildSectionCard(
+                isDark,
+                'Your Data',
+                Symbols.folder_zip_rounded,
+                [
+                  _buildTapRow(
+                    isDark,
+                    icon: Symbols.download_rounded,
+                    title: 'Export My Data',
+                    subtitle: switch (_exportProgress) {
+                      null => 'Get a copy of your receipts and claims',
+                      final value =>
+                        'Preparing your data… ${(value * 100).round()}%',
+                    },
+                    onTap: _exportData,
+                  ),
+                  if (_exportProgress != null)
+                    LinearProgressIndicator(
+                      value: _exportProgress == 0 ? null : _exportProgress,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
               _buildSectionCard(
                 isDark,
                 'Legal & Policies',

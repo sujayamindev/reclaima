@@ -5,9 +5,17 @@ import 'package:flutter/painting.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-const _scanExtensions = {'.jpg', '.jpeg', '.png', '.webp', '.heic', '.pdf'};
+const _scanExtensions = {
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.heic',
+  '.pdf',
+  '.zip',
+};
 
-/// Delete the images, scans and claim PDFs the app keeps for itself.
+/// Delete the images, scans, claim PDFs and data exports the app keeps for itself.
 ///
 /// Files the user saved to their Downloads folder are left alone.
 Future<void> clearCachedFiles() async {

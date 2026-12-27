@@ -156,7 +156,9 @@ app.add_middleware(
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     """Handle request validation errors."""
-    logger.warning(f"Validation error on {request.url}: {exc.errors()}")
+    # The errors also hold the rejected input, which may be personal.
+    problems = [(error["loc"], error["type"]) for error in exc.errors()]
+    logger.warning(f"Validation error on {request.url.path}: {problems}")
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={
@@ -170,7 +172,9 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 @app.exception_handler(SQLAlchemyError)
 async def database_exception_handler(request: Request, exc: SQLAlchemyError):
     """Handle database errors."""
-    logger.error(f"Database error on {request.url}: {exc}")
+    # The message can hold a user's data, such as a duplicate email address.
+    cause = type(getattr(exc, "orig", None) or exc).__name__
+    logger.error(f"Database error on {request.url.path}: {cause}")
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={
@@ -184,7 +188,7 @@ async def database_exception_handler(request: Request, exc: SQLAlchemyError):
 @app.exception_handler(Exception)
 async def general_exception_handler(request: Request, exc: Exception):
     """Handle all other exceptions."""
-    logger.exception(f"Unhandled exception on {request.url}: {exc}")
+    logger.exception(f"Unhandled exception on {request.url.path}: {type(exc).__name__}")
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={

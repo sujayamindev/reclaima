@@ -411,6 +411,15 @@ class _ReviewReceiptScreenState extends ConsumerState<ReviewReceiptScreen> {
       return;
     }
 
+    if (_itemForms.length > AppConstants.maxItemsPerReceipt) {
+      AppSnackBar.showError(
+        context,
+        message:
+            'A receipt can have up to ${AppConstants.maxItemsPerReceipt} items.',
+      );
+      return;
+    }
+
     // ── Receipt-level fields (go to PATCH /receipts/{id}) ────────────────
     final receiptData = <String, dynamic>{};
     final invoiceNumber = _invoiceNumberCtrl.text.trim();
@@ -461,7 +470,10 @@ class _ReviewReceiptScreenState extends ConsumerState<ReviewReceiptScreen> {
         liData['_existingId'] = form.existingId;
       }
       if (form.itemDescription != null) {
-        liData['itemDescription'] = form.itemDescription;
+        // The server refuses longer texts, and this one can't be edited here.
+        liData['itemDescription'] = form.itemDescription!.characters
+            .take(500)
+            .toString();
       }
       if (form.unitPrice != null) {
         liData['unitPrice'] = form.unitPrice;
@@ -1035,6 +1047,8 @@ class _ReviewReceiptScreenState extends ConsumerState<ReviewReceiptScreen> {
                                 validator: (v) =>
                                     (v == null || v.trim().isEmpty)
                                     ? 'Product name is required'
+                                    : v.trim().length > 300
+                                    ? 'Use 300 characters or fewer'
                                     : null,
                               ),
                               const SizedBox(height: 14),

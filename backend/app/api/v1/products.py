@@ -54,8 +54,7 @@ async def search_product_image(
         return {"imageUrl": None}
 
     logger.info(
-        f"Product image search requested by user {current_user.get('uid', '?')}: "
-        f"{query!r}"
+        f"Product image search requested by user {current_user.get('uid', '?')}"
     )
 
     # Brave's query length limit is 400 chars; truncate silently if OCR produced more.

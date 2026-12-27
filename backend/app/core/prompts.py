@@ -110,23 +110,21 @@ Common OCR issues:
 - Spaces in wrong places: "1 2 3 4 5 6 7 8 9 0"
 
 Rules:
-- Return phone number in format: "+[country code] ([area]) [prefix]-[line]"
-- For US numbers: "+1 (123) 456-7890"
-- For international: keep country code, use consistent formatting
+- If the number has a country code, return: "+[country code] ([area]) [prefix]-[line]"
+- If it has no country code, never add or guess one. Keep every digit, including a leading 0
 - Remove all extra dots, spaces, parentheses except standard format
-- If no country code detected, assume +1 (US)
 - Return ONLY the formatted phone number. No explanation.
 - If input doesn't look like a valid phone number, return original text
 
 Examples:
 Input: "123.456.7890"
+Output: (123) 456-7890
+
+Input: "+1 (123). 456. 7890"
 Output: +1 (123) 456-7890
 
-Input: "(123) 456-7890"
-Output: +1 (123) 456-7890
-
-Input: "1 2 3 4 5 6 7 8 9 0"
-Output: +1 (123) 456-7890
+Input: "0 1 1 . 2 3 4 5 6 7 8"
+Output: 011 234 5678
 
 Input: "+94 77 123 4567"
 Output: +94 (77) 123-4567
