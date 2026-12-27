@@ -28,7 +28,7 @@
       <ul>
         <li>Your receipts, photos and claims are stored online, not only on your phone.</li>
         <li>Outside services read your receipts and help run the app. They are listed below.</li>
-        <li>The app shows no ads, but it includes Google Analytics.</li>
+        <li>The app has no ads and no analytics.</li>
         <li>You can delete your account in the app. Your saved data is then removed after about 30 days, with a few exceptions explained below.</li>
       </ul>
 
@@ -37,7 +37,7 @@
         <li><strong>Account details:</strong> your email address, your name, and a contact number if you add one. They are used to sign you in and to fill in claim PDFs. Google handles sign-in, so your password never reaches my server.</li>
         <li><strong>Receipts:</strong> the photos or PDFs you upload and the details read from them, such as the store, date, total, invoice number and items. Your notes and warranty and return dates are stored too.</li>
         <li><strong>Claims:</strong> your description of the problem, your notes, defect photos and the claim PDFs. A PDF includes your name, email address, contact number and receipt images.</li>
-        <li><strong>Notifications:</strong> your reminder settings and a token that lets reminders reach your phone.</li>
+        <li><strong>Notifications:</strong> your reminder settings, your time zone and a token that lets reminders reach your phone.</li>
         <li><strong>Technical data:</strong> server logs of requests, which can include your IP address, account ID, email address, and store and product details from your receipts. They help me run the service and fix problems.</li>
       </ul>
       <p>Photos can carry hidden details, such as where they were taken. Reclaima does not deliberately remove them.</p>
@@ -52,7 +52,6 @@
             <tr><td>Amazon Web Services</td><td>Stores your receipt files, defect photos and claim PDFs. Amazon Textract reads the receipt files. An AI model on Amazon Bedrock tidies the text: item names, warranty notes, remarks and the store’s name and contact details.</td></tr>
             <tr><td>Oracle Cloud</td><td>Hosts my server, its database and its logs.</td></tr>
             <tr><td>Google Firebase</td><td>Handles your sign-in and delivers notifications. Reminders include the product name.</td></tr>
-            <tr><td>Google Analytics for Firebase</td><td>Collects usage data by default, such as when the app is opened, your device type, approximate location and app identifiers. This can include your advertising ID. I have not added any tracking of receipts or claims. The app has no switch to turn this off.</td></tr>
             <tr><td>Brave Search</td><td>Finds product pictures. My server sends the product name or description, without your name or account details.</td></tr>
             <tr><td>Websites that host product pictures</td><td>Your phone loads the picture directly from the site, so that site can see your IP address.</td></tr>
             <tr><td>Google Fonts</td><td>The app and this website download fonts from Google, which can see your IP address.</td></tr>
@@ -68,27 +67,26 @@
         <li><strong>Internet and network state:</strong> to reach the online service.</li>
         <li><strong>Notifications:</strong> to show reminders. You can refuse this or turn it off.</li>
         <li><strong>Storage and media:</strong> to open claim PDFs. On older Android versions, the app may ask for storage access.</li>
-        <li><strong>Advertising ID:</strong> added by Google Analytics. You can delete this ID in your phone’s Google or privacy settings.</li>
       </ul>
       <p>Photos are taken with your phone’s own camera app. Reclaima only receives the photos and files you choose. It does not ask for your precise location, contacts or microphone.</p>
 
       <h2>Storage and security</h2>
       <p>The current version of the app connects to my server over HTTPS, which protects data on its way there. Your files are not public. The app opens them with temporary links: one hour for a receipt image and 24 hours for a claim PDF. Anyone who has a link can open the file until the link expires.</p>
-      <p>The app keeps a copy of your receipt and claim details on your phone so you can read them offline. Reclaima does not add its own encryption to this copy, so use a screen lock. As the person who runs the service, I can access data on the server.</p>
+      <p>The app keeps a copy of your receipt and claim details on your phone so you can read them offline. Signing out or deleting your account removes it. Reclaima does not add its own encryption to this copy, so use a screen lock. As the person who runs the service, I can access data on the server.</p>
 
       <h2>How long data is kept and how to delete it</h2>
       <p>Your data is kept until you delete it.</p>
       <ul>
         <li><strong>A receipt, item or claim:</strong> delete it in the app. It disappears from your account straight away. A daily cleanup permanently removes it, with its claims, after 30 days. Receipt images are removed when you delete the whole receipt.</li>
         <li><strong>Your account:</strong> open Settings, then Profile &amp; Security, then Delete Account. Your sign-in is deleted straight away. Your profile, receipts and claims are removed by the same cleanup after 30 days.</li>
+        <li><strong>Scans you did not save:</strong> files are uploaded when the app reads them. If you leave before saving, they are deleted after about 7 days.</li>
       </ul>
       <p>Some data is not removed this way:</p>
       <ul>
-        <li><strong>Scans you did not save.</strong> Files are uploaded when the app reads them. If you leave before saving, they stay in storage, even after you delete your account.</li>
-        <li><strong>Copies on your phone.</strong> Signing out or deleting your account does not clear them. Clear the app’s storage or uninstall it. Delete PDFs in your Downloads folder yourself.</li>
+        <li><strong>PDFs you downloaded.</strong> Delete the ones in your Downloads folder yourself.</li>
         <li><strong>Server logs.</strong> They have no fixed deletion date.</li>
       </ul>
-      <p>If you were offline or my server had a problem when you deleted your account, your data may still be there. Email me and I will check. You can also ask me to remove unsaved scans. It is best to do this before you delete your account.</p>
+      <p>If the app cannot delete your account, it tells you, and you can try again or email me. Versions before 1.0.3 may delete your sign-in but leave your data on the server, and leave copies on your phone. Email me if you deleted your account with one of them.</p>
 
       <h2>Your rights</h2>
       <p>Depending on where you live, you may have the right to see your data, correct it, delete it, or object to how it is used. In Sri Lanka, the main law is the Personal Data Protection Act No. 9 of 2022.</p>
