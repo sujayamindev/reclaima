@@ -10,6 +10,9 @@ from datetime import datetime, timedelta
 from random import SystemRandom
 from typing import Any, Dict, List, Optional
 
+from app.schemas import MAX_ITEMS_PER_RECEIPT
+from app.services.s3_service import loggable_key
+
 logger = logging.getLogger(__name__)
 
 
@@ -31,7 +34,7 @@ class MockTextractService:
         Returns:
             Mock OCR result dictionary
         """
-        logger.info(f"[MOCK] Analyzing document: {s3_object_key}")
+        logger.info(f"[MOCK] Analyzing document: {loggable_key(s3_object_key)}")
 
         # Simulate processing delay
         import time
@@ -75,9 +78,7 @@ Warranty: {rng.choice([6, 12, 24])} months
             """.strip(),
         }
 
-        logger.info(
-            f"[MOCK] OCR completed for: {s3_object_key} - Store: {mock_result['extracted_data']['store_name']}"
-        )
+        logger.info(f"[MOCK] OCR completed for: {loggable_key(s3_object_key)}")
 
         return mock_result
 
@@ -91,7 +92,7 @@ Warranty: {rng.choice([6, 12, 24])} months
         Returns:
             Mock expense analysis result
         """
-        logger.info(f"[MOCK] Analyzing expense: {s3_object_key}")
+        logger.info(f"[MOCK] Analyzing expense: {loggable_key(s3_object_key)}")
 
         # Use same mock data as analyze_document
         return self.analyze_document(s3_object_key)
@@ -133,7 +134,9 @@ class RealTextractService:
             Textract analysis result
         """
         try:
-            logger.info(f"Analyzing document with Textract: {s3_object_key}")
+            logger.info(
+                f"Analyzing document with Textract: {loggable_key(s3_object_key)}"
+            )
 
             # Call Textract AnalyzeExpense API (best for receipts)
             response = self.textract_client.analyze_expense(
@@ -143,7 +146,9 @@ class RealTextractService:
             # Parse Textract response
             extracted_data = self._parse_textract_response(response)
 
-            logger.info(f"Textract analysis completed for: {s3_object_key}")
+            logger.info(
+                f"Textract analysis completed for: {loggable_key(s3_object_key)}"
+            )
 
             return {
                 "status": "success",
@@ -386,10 +391,7 @@ class RealTextractService:
                         )
                         if _reconstructed:
                             extracted[_nf_key] = _reconstructed
-                            logger.debug(
-                                f"Geometry-reconstructed {_nf_key}: "
-                                f"{_reconstructed[:80]!r}"
-                            )
+                            logger.debug(f"Geometry-reconstructed {_nf_key}")
 
             # ── VENDOR_NAME: prefer URL-corroborated candidate ────────────────
             # Textract sometimes assigns higher confidence to a logo mis-read
@@ -430,7 +432,7 @@ class RealTextractService:
                 try:
                     extracted["total_amount"] = float(clean)
                 except ValueError:
-                    logger.warning(f"Could not parse total_amount from: {raw!r}")
+                    logger.warning("Could not parse the total amount")
 
             # ────────────────────────────────────────────────────────────────
             # 2. Vendor email — Textract has no VENDOR_EMAIL field type;
@@ -477,28 +479,13 @@ class RealTextractService:
                                 item["item_description"] = raw_desc
 
                         elif lf_type == "QUANTITY":
-                            raw_qty = lf_value.strip()
-                            # Parse quantity as integer only
-                            try:
-                                # Extract numeric value from strings like "3", "2 PC", "1 unit"
-                                qty_num = int(
-                                    "".join(filter(str.isdigit, raw_qty)) or "1"
-                                )
-                                # Default 0 to 1, limit max to 10
-                                if qty_num <= 0:
-                                    qty_num = 1
-                                elif qty_num > 10:
-                                    logger.warning(
-                                        f"Quantity {qty_num} exceeds limit of 10, capping at 10"
-                                    )
-                                    qty_num = 10
-                                item["quantity"] = qty_num
-                            except (ValueError, TypeError):
-                                # If parsing fails, default to 1
-                                logger.warning(
-                                    f"Failed to parse quantity '{raw_qty}', defaulting to 1"
-                                )
-                                item["quantity"] = 1
+                            # Whole units only: "3", "2 PC", "2.00", "0.45 kg"
+                            number = re.search(r"\d+", lf_value)
+                            quantity = int(number.group()) if number else 1
+                            # A huge number is a misread code, not a quantity.
+                            if not 1 <= quantity <= MAX_ITEMS_PER_RECEIPT:
+                                quantity = 1
+                            item["quantity"] = quantity
 
                         elif lf_type in ("UNIT_PRICE", "RATE"):
                             clean = _AMOUNT_JUNK.sub("", lf_value.replace(",", ""))
@@ -579,9 +566,7 @@ class RealTextractService:
                 original = extracted["store_name"]
                 extracted["store_name"] = self.llm_service.clean_store_name(original)
                 if original != extracted["store_name"]:
-                    logger.info(
-                        f"LLM cleaned store_name: '{original}' → '{extracted['store_name']}'"
-                    )
+                    logger.info("LLM cleaned store_name")
 
             # Clean phone number
             if extracted.get("vendor_phone"):
@@ -590,27 +575,21 @@ class RealTextractService:
                     original
                 )
                 if original != extracted["vendor_phone"]:
-                    logger.info(
-                        f"LLM cleaned vendor_phone: '{original}' → '{extracted['vendor_phone']}'"
-                    )
+                    logger.info("LLM cleaned vendor_phone")
 
             # Clean email
             if extracted.get("vendor_email"):
                 original = extracted["vendor_email"]
                 extracted["vendor_email"] = self.llm_service.clean_email(original)
                 if original != extracted["vendor_email"]:
-                    logger.info(
-                        f"LLM cleaned vendor_email: '{original}' → '{extracted['vendor_email']}'"
-                    )
+                    logger.info("LLM cleaned vendor_email")
 
             # Clean address
             if extracted.get("vendor_address"):
                 original = extracted["vendor_address"]
                 extracted["vendor_address"] = self.llm_service.clean_address(original)
                 if original != extracted["vendor_address"]:
-                    logger.info(
-                        f"LLM cleaned vendor_address: '{original[:50]}...' → '{extracted['vendor_address'][:50]}...'"
-                    )
+                    logger.info("LLM cleaned vendor_address")
 
         logger.debug(f"Textract extracted fields: {list(extracted.keys())}")
         return extracted

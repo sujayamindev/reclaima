@@ -134,7 +134,7 @@ class NotificationService:
                 ),
             )
             msg.send(message)
-            logger.info(f"FCM sent — title='{title}'")
+            logger.info("FCM sent")
             return True
         except Exception as exc:
             logger.warning(f"FCM send failed: {exc}")

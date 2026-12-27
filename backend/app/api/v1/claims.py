@@ -202,7 +202,7 @@ async def create_claim(
                 tags={"Type": "DefectImage"},
             )
             defect_image_s3_keys.append(s3_key)
-            logger.info(f"Uploaded defect image {idx + 1} to S3: {s3_key}")
+            logger.info(f"Uploaded defect image {idx + 1} to S3")
             await img.seek(0)  # Reset for potential reuse
 
         # Generate PDF with defect images

@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from fastapi import HTTPException, UploadFile
+from fastapi import BackgroundTasks, HTTPException, UploadFile
 from starlette.datastructures import Headers
 
 from app.api.v1 import auth as auth_api
@@ -251,6 +251,7 @@ async def test_receipt_routes_branches(db_session, monkeypatch) -> None:
         lambda db, uid, payload: receipt,
     )
     created = await receipts_api.create_receipt(
+        background_tasks=BackgroundTasks(),
         receipt_data=ReceiptCreate(store_name="X"),
         current_user=current_user,
         db=db_session,

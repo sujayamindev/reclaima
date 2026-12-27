@@ -20,6 +20,7 @@ class ApiConstants {
   // Endpoints
   static const String authRegister = '/auth/register';
   static const String authMe = '/auth/me';
+  static const String dataExport = '/auth/me/export';
   static const String receipts = '/receipts';
   static const String warranties = '/warranties';
   static const String productImageSearch = '/products/image-search';
@@ -36,10 +37,13 @@ class ApiConstants {
 class AppConstants {
   static const String appName = 'Reclaima';
   // Must match `version` in pubspec.yaml; CI checks this.
-  static const String appVersion = '1.0.3';
+  static const String appVersion = '1.0.4';
 
   static const String termsUrl = 'https://reclaima.sujaya.dev/terms/';
   static const String privacyUrl = 'https://reclaima.sujaya.dev/privacy/';
+
+  // Must match MAX_ITEMS_PER_RECEIPT on the server.
+  static const int maxItemsPerReceipt = 100;
 
   // File upload limits
   static const int maxFileSizeMB = 20;

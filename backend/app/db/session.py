@@ -15,6 +15,7 @@ engine = create_engine(
     settings.DATABASE_URL,
     pool_pre_ping=True,  # Verify connections before using them
     echo=settings.DEBUG,  # Log SQL statements in debug mode
+    hide_parameters=True,  # Errors would otherwise include the user's data
 )
 
 # Create SessionLocal class for database sessions

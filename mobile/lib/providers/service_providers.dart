@@ -1,6 +1,9 @@
 // coverage:ignore-file
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
+import '../core/constants/app_constants.dart';
 import '../services/api_service.dart';
+import '../services/export_service.dart';
 import '../services/auth_service.dart';
 import '../services/receipt_service.dart';
 import '../services/claim_service.dart';
@@ -50,6 +53,17 @@ final claimRepositoryProvider = Provider<ClaimRepository>((ref) {
 final productImageServiceProvider = Provider<ProductImageService>((ref) {
   final apiService = ref.watch(apiServiceProvider);
   return ProductImageService(apiService);
+});
+
+/// Data export provider
+final exportServiceProvider = Provider<ExportService>((ref) {
+  final apiService = ref.watch(apiServiceProvider);
+  return ExportService(
+    fetchExport: () async =>
+        (await apiService.get(ApiConstants.dataExport)).data
+            as Map<String, dynamic>,
+    temporaryDirectory: getTemporaryDirectory,
+  );
 });
 
 /// Notification Service provider

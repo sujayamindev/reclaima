@@ -132,6 +132,14 @@ class _ReceiptConfirmationScreenState
     if (widget.backImageS3Key != null) {
       recData['backImageS3Key'] = widget.backImageS3Key;
     }
+    final items = [
+      for (final item in widget.itemsPayload)
+        Map<String, dynamic>.from(item)..removeWhere((_, v) => v == null),
+    ];
+    // A new receipt and its items are saved in one request, so an item can't get
+    // lost on the way.
+    if (widget.receiptId == null) recData['lineItems'] = items;
+
     // ── 2. Create / update the receipt ───────────────────────────────
     final result = widget.receiptId == null
         ? await controller.createReceipt(recData)
@@ -147,43 +155,27 @@ class _ReceiptConfirmationScreenState
       return;
     }
 
-    // ── 3. Save product / warranty data to the line item ────────────────
-    final ocrLineItems = result.lineItems;
-    int index = 0;
-
-    // Create an explicit list of futures for creating/updating line items
-    final futures = <Future>[];
-    String? firstProcessedItemId;
-
-    for (final rawItemData in widget.itemsPayload) {
-      final liData = Map<String, dynamic>.from(rawItemData)
-        ..removeWhere((_, v) => v == null);
-      if (liData.isEmpty) {
-        index++;
-        continue;
+    // ── 3. Save the items of an existing receipt ────────────────────────
+    final savedItems = result.lineItems;
+    String? firstProcessedItemId = savedItems.firstOrNull?.id;
+    if (widget.receiptId != null && items.isNotEmpty) {
+      firstProcessedItemId = await controller.saveLineItems(result.id, [
+        for (final (index, item) in items.indexed)
+          (
+            item.remove('_existingId') as String? ??
+                savedItems.elementAtOrNull(index)?.id,
+            item,
+          ),
+      ]);
+      if (!mounted) return;
+      if (firstProcessedItemId == null) {
+        AppSnackBar.showError(
+          context,
+          message: 'Some items were not saved. Please try again.',
+        );
+        return;
       }
-
-      final existingId = liData.remove('_existingId') as String?;
-      final itemId =
-          existingId ??
-          (index < ocrLineItems.length ? ocrLineItems[index].id : null);
-
-      if (itemId == null &&
-          firstProcessedItemId == null &&
-          result.lineItems.isNotEmpty) {
-        firstProcessedItemId = result.lineItems.first.id;
-      }
-
-      if (itemId != null) {
-        firstProcessedItemId ??= itemId;
-        futures.add(controller.updateLineItem(result.id, itemId, liData));
-      } else {
-        futures.add(controller.createLineItem(result.id, liData));
-      }
-      index++;
     }
-
-    await Future.wait(futures);
 
     // ── 4. Handle Pending Replacement Links ─────────────────────────────────
     final pendingClaimId = ref.read(pendingReplacementClaimIdProvider);

@@ -3,14 +3,17 @@ Authentication routes - User registration and profile management.
 """
 
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.security import get_current_user
 from app.db.session import get_db
 from app.schemas import UserResponse, UserUpdate
+from app.services.export_service import export_user_data
+from app.services.s3_service import get_s3_service
 from app.services.user_service import user_service
 
 logger = logging.getLogger(__name__)
@@ -96,6 +99,30 @@ async def update_current_user_profile(
 
     user = user_service.update_user(db, str(db_user.id), user_data)
     return user
+
+
+@router.get("/me/export")
+async def export_current_user_data(
+    current_user: dict = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    """
+    Get a copy of everything stored about the current user.
+
+    Files are returned as links that work for one hour.
+    """
+    user = user_service.get_user_by_firebase_uid(db, current_user.get("uid"))
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+        )
+
+    s3_service = get_s3_service(
+        bucket_name=settings.AWS_S3_BUCKET,
+        use_mock=settings.USE_MOCK_AWS,
+        region=settings.AWS_REGION,
+    )
+    logger.info(f"Data export for user {user.id}")
+    return export_user_data(db, user, s3_service)
 
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)

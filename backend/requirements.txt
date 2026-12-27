@@ -30,6 +30,7 @@ httpx==0.28.1
 
 # PDF Generation (for claim documents)
 reportlab==5.2.0
+uharfbuzz==0.57.0  # Joins and reorders Sinhala and Tamil letters
 
 # Templating (required for Sentry/Starlette auto-instrumentation)
 jinja2==3.1.6

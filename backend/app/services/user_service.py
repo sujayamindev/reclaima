@@ -78,7 +78,7 @@ class UserService:
         db.commit()
         db.refresh(user)
 
-        logger.info(f"Created new user: {user_id} ({email})")
+        logger.info(f"Created new user: {user_id}")
 
         return user
 

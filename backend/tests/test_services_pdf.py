@@ -6,10 +6,11 @@ from types import SimpleNamespace
 
 import pytest
 from PIL import Image
+from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
-from reportlab.pdfbase.pdfmetrics import stringWidth
+from reportlab.pdfbase.pdfmetrics import getFont, stringWidth
 
-from app.services.pdf_service import PdfGenerationService
+from app.services.pdf_service import PdfGenerationService, _value_paragraph
 
 
 def _jpeg(size):
@@ -105,3 +106,55 @@ def test_value_keeps_line_breaks_and_special_characters():
 )
 def test_any_accepted_description_generates_a_pdf(description):
     assert _generate(PdfGenerationService(), [], description).startswith(b"%PDF")
+
+
+def _embedded_fonts(pdf):
+    return set(re.findall(rb"/BaseFont /\w+\+(NotoSans\w+)", pdf))
+
+
+@pytest.mark.parametrize(
+    ("text", "fonts"),
+    [
+        ("ශීතකරණය ක්‍රියා නොකරයි", {b"NotoSansSinhala"}),
+        ("குளிர்சாதன பெட்டி", {b"NotoSansTamil"}),
+        ("ශීතකරණය - பெட்டி <b>50%</b> & café", {b"NotoSansSinhala", b"NotoSansTamil"}),
+        ("Stopped working", set()),
+    ],
+)
+def test_sinhala_and_tamil_use_a_font_that_has_the_letters(text, fonts):
+    embedded = _embedded_fonts(_generate(PdfGenerationService(), [], text))
+
+    assert fonts <= {f.replace(b"Regular", b"") for f in embedded}
+    assert bool(fonts) == bool(embedded)
+
+
+def test_sinhala_text_is_shaped():
+    """Without shaping, the sign in "ගෙ" is drawn after the letter, not before."""
+    paragraph = _value_paragraph("ගෙ", ParagraphStyle("Value", fontName="Helvetica"))
+
+    assert paragraph.style.shaping
+    assert getFont(paragraph.style.fontName).shapable
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "(குளிர்சாதன) ශීතකරණය, RT28(ශීත)",
+        "සිංහල/தமிழ்/English/ක්‍රියා",
+        "ශ්‍රී😀 é₹ தமிழ்–€ \u200d \u200c ්‍ර ி",
+        "සිං\u0000හල\tதமிழ்\n\nX",
+        "ශීත" * 300,
+        "தமிழ்" * 300,
+        # ReportLab can't shape this one.
+        "\u0df1\u0dcd\u0df0\u0d96 <\u0d81\u0b96\u0bd2\u0ba7\u0dbe\u0b86\u200d\u0dd7(\U0001f600"
+        "\u0bce\u0bb7\u0dcd\u0de4\u0bf5\u0dd0\u0bbd\u0bd9\u0d89\u0be7\u0d85\u0d85",
+    ],
+)
+def test_unusual_mixed_text_does_not_break_the_claim(text):
+    assert _generate(PdfGenerationService(), [], text).startswith(b"%PDF")
+
+
+def test_long_sinhala_text_wraps():
+    pdf = _generate(PdfGenerationService(), [], "ශීතකරණය ක්‍රියා නොකරයි " * 400)
+
+    assert len(re.findall(rb"/Type /Page\b", pdf)) > 1
