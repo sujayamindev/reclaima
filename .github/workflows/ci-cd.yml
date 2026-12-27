@@ -362,7 +362,13 @@ jobs:
       - name: Build Android release artifact
         if: steps.android_firebase.outputs.available == 'true' && github.event_name != 'pull_request'
         working-directory: mobile
-        run: flutter build apk --release
+        env:
+          MOBILE_SENTRY_DSN: ${{ secrets.MOBILE_SENTRY_DSN }}
+        run: |
+          if [ -z "$MOBILE_SENTRY_DSN" ]; then
+            echo "::warning::MOBILE_SENTRY_DSN is not set; the app will not report crashes."
+          fi
+          flutter build apk --release --dart-define=SENTRY_DSN="$MOBILE_SENTRY_DSN"
 
       - name: Skip Android artifact builds
         if: steps.android_firebase.outputs.available != 'true'

@@ -44,9 +44,10 @@ void main() async {
   if (sentryDsn.isNotEmpty) {
     await SentryFlutter.init((options) {
       options.dsn = sentryDsn;
-      options.tracesSampleRate = 1.0;
-      // ignore: experimental_member_use
-      options.profilesSampleRate = 1.0;
+      // Only crashes and errors: no usage sessions, and no log output, which
+      // can include personal data. Performance tracing is off by default.
+      options.enableAutoSessionTracking = false;
+      options.enablePrintBreadcrumbs = false;
     }, appRunner: () => runApp(const ProviderScope(child: MyApp())));
   } else {
     runApp(const ProviderScope(child: MyApp()));
