@@ -7,13 +7,15 @@ Includes S3 file cleanup to ensure complete data removal.
 
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Dict
+from typing import Dict, List, Set
 
 from sqlalchemy import and_
 from sqlalchemy.orm import Session
 
+from app.models.claim_defect_image import ClaimDefectImage
 from app.models.claim_document import ClaimDocument
 from app.models.receipt import Receipt
+from app.models.receipt_image import ReceiptImage
 from app.models.receipt_line_item import ReceiptLineItem
 from app.models.user import User
 
@@ -32,6 +34,7 @@ class DeletionService:
         """
         self.s3_service = s3_service
         self.retention_days = 30
+        self.unsaved_scan_days = 7
 
     def get_retention_cutoff(self) -> datetime:
         """
@@ -41,6 +44,43 @@ class DeletionService:
             Datetime 30 days ago from now
         """
         return datetime.now(timezone.utc) - timedelta(days=self.retention_days)
+
+    def _delete_files(self, keys: List[str]) -> Set[str]:
+        """
+        Delete files from S3.
+
+        Returns:
+            Keys that could not be deleted. Their records must be kept, so the
+            next run tries again instead of leaving files nobody can find.
+        """
+        if not keys:
+            return set()
+        results = self.s3_service.delete_files_bulk(keys)
+        failed = {key for key in keys if not results.get(key)}
+        logger.info(f"Deleted {len(keys) - len(failed)}/{len(keys)} files from S3")
+        return failed
+
+    def _claim_files(self, db: Session, claim: ClaimDocument) -> List[str]:
+        """Return the S3 keys of a claim's PDF and defect images."""
+        images = (
+            db.query(ClaimDefectImage)
+            .filter(ClaimDefectImage.claim_id == claim.id)
+            .all()
+        )
+        keys = [claim.generated_pdf_s3_key, *(img.s3_object_key for img in images)]
+        return [str(key) for key in keys if key]
+
+    def _receipt_files(self, db: Session, receipt: Receipt) -> List[str]:
+        """Return the S3 keys of a receipt and of any claims still attached to it."""
+        images = (
+            db.query(ReceiptImage).filter(ReceiptImage.receipt_id == receipt.id).all()
+        )
+        claims = (
+            db.query(ClaimDocument).filter(ClaimDocument.receipt_id == receipt.id).all()
+        )
+        keys = [receipt.s3_object_key, *(img.s3_object_key for img in images)]
+        claim_keys = [key for claim in claims for key in self._claim_files(db, claim)]
+        return [str(key) for key in keys if key] + claim_keys
 
     def hard_delete_claims(self, db: Session) -> int:
         """
@@ -53,8 +93,6 @@ class DeletionService:
         Returns:
             Number of claims permanently deleted
         """
-        from app.models.claim_defect_image import ClaimDefectImage
-
         cutoff = self.get_retention_cutoff()
 
         # Find claims to delete
@@ -74,34 +112,14 @@ class DeletionService:
             return 0
 
         deleted_count = 0
-        s3_keys_to_delete = []
-
-        for claim in claims_to_delete:
-            # Collect S3 keys for PDF files
-            if claim.generated_pdf_s3_key:
-                s3_keys_to_delete.append(claim.generated_pdf_s3_key)
-
-            # Collect S3 keys for ClaimDefectImage records
-            defect_images = (
-                db.query(ClaimDefectImage)
-                .filter(ClaimDefectImage.claim_id == claim.id)
-                .all()
-            )
-            for img in defect_images:
-                if img.s3_object_key:
-                    s3_keys_to_delete.append(img.s3_object_key)
 
         try:
-            # Delete S3 files first
-            if s3_keys_to_delete:
-                s3_results = self.s3_service.delete_files_bulk(s3_keys_to_delete)
-                successful_s3_deletes = sum(1 for v in s3_results.values() if v)
-                logger.info(
-                    f"Deleted {successful_s3_deletes}/{len(s3_keys_to_delete)} claim artifacts from S3"
-                )
+            files = {str(c.id): self._claim_files(db, c) for c in claims_to_delete}
+            failed = self._delete_files([k for keys in files.values() for k in keys])
 
-            # Delete from database
             for claim in claims_to_delete:
+                if failed.intersection(files[str(claim.id)]):
+                    continue
                 db.delete(claim)
                 deleted_count += 1
 
@@ -134,6 +152,14 @@ class DeletionService:
                 and_(
                     ReceiptLineItem.deleted_at.isnot(None),
                     ReceiptLineItem.deleted_at < cutoff,
+                    # Deleting the item would also delete a claim that was kept
+                    # because its files could not be deleted yet.
+                    ~db.query(ClaimDocument)
+                    .filter(
+                        ClaimDocument.line_item_id == ReceiptLineItem.id,
+                        ClaimDocument.deleted_at < cutoff,
+                    )
+                    .exists(),
                 )
             )
             .all()
@@ -171,8 +197,6 @@ class DeletionService:
         Returns:
             Number of receipts permanently deleted
         """
-        from app.models.receipt_image import ReceiptImage
-
         cutoff = self.get_retention_cutoff()
 
         # Find receipts to delete
@@ -187,34 +211,14 @@ class DeletionService:
             return 0
 
         deleted_count = 0
-        s3_keys_to_delete = []
-
-        for receipt in receipts_to_delete:
-            # Collect S3 keys for legacy receipt images
-            if receipt.s3_object_key:
-                s3_keys_to_delete.append(receipt.s3_object_key)
-
-            # Collect S3 keys for ReceiptImage records
-            receipt_images = (
-                db.query(ReceiptImage)
-                .filter(ReceiptImage.receipt_id == receipt.id)
-                .all()
-            )
-            for img in receipt_images:
-                if img.s3_object_key:
-                    s3_keys_to_delete.append(img.s3_object_key)
 
         try:
-            # Delete S3 files first
-            if s3_keys_to_delete:
-                s3_results = self.s3_service.delete_files_bulk(s3_keys_to_delete)
-                successful_s3_deletes = sum(1 for v in s3_results.values() if v)
-                logger.info(
-                    f"Deleted {successful_s3_deletes}/{len(s3_keys_to_delete)} receipt images from S3"
-                )
+            files = {str(r.id): self._receipt_files(db, r) for r in receipts_to_delete}
+            failed = self._delete_files([k for keys in files.values() for k in keys])
 
-            # Delete from database
             for receipt in receipts_to_delete:
+                if failed.intersection(files[str(receipt.id)]):
+                    continue
                 db.delete(receipt)
                 deleted_count += 1
 
@@ -230,8 +234,8 @@ class DeletionService:
 
     def hard_delete_users(self, db: Session) -> int:
         """
-        Hard delete users that were soft-deleted > 30 days ago.
-        Note: User's receipts, line items, and claims should already be deleted by cascade.
+        Hard delete users that were soft-deleted > 30 days ago, with every file
+        stored under their S3 prefix. That includes scans they never saved.
 
         Args:
             db: Database session
@@ -256,6 +260,16 @@ class DeletionService:
 
         try:
             for user in users_to_delete:
+                # A receipt that is still here is waiting for its files.
+                pending = (
+                    db.query(Receipt.id)
+                    .filter(Receipt.user_id == user.id, Receipt.deleted_at < cutoff)
+                    .first()
+                )
+                stored = self.s3_service.list_files(f"users/{user.id}/")
+                if pending or self._delete_files([key for key, _ in stored]):
+                    logger.warning(f"Keeping user {user.id}: some files remain in S3")
+                    continue
                 db.delete(user)
                 deleted_count += 1
 
@@ -267,6 +281,49 @@ class DeletionService:
             logger.error(f"Failed to hard delete users: {e}")
             raise
 
+        return deleted_count
+
+    def delete_unsaved_scans(self, db: Session) -> int:
+        """
+        Delete receipt scans that were uploaded but never saved.
+
+        Files are uploaded when the app reads them, before the user saves the
+        receipt. Only folders of users in this database are checked, so another
+        environment that shares the bucket is not affected.
+
+        Returns:
+            Number of files deleted
+        """
+        cutoff = datetime.now(timezone.utc) - timedelta(days=self.unsaved_scan_days)
+        deleted_count = 0
+
+        for (user_id,) in db.query(User.id).all():
+            old_files = [
+                key
+                for key, modified in self.s3_service.list_files(
+                    f"users/{user_id}/receipts/"
+                )
+                if modified < cutoff
+            ]
+            if not old_files:
+                continue
+
+            # Includes soft-deleted receipts, which keep their files for 30 days.
+            saved = {
+                key
+                for (key,) in db.query(Receipt.s3_object_key).filter(
+                    Receipt.user_id == user_id
+                )
+            } | {
+                key
+                for (key,) in db.query(ReceiptImage.s3_object_key)
+                .join(Receipt, Receipt.id == ReceiptImage.receipt_id)
+                .filter(Receipt.user_id == user_id)
+            }
+            unsaved = [key for key in old_files if key not in saved]
+            deleted_count += len(unsaved) - len(self._delete_files(unsaved))
+
+        logger.info(f"Deleted {deleted_count} unsaved scans")
         return deleted_count
 
     def run_hard_delete_job(self, db: Session) -> Dict[str, int]:
@@ -344,6 +401,7 @@ def run_hard_delete_cleanup() -> None:
             f"({results['users']} users, {results['receipts']} receipts, "
             f"{results['line_items']} line items, {results['claims']} claims)"
         )
+        service.delete_unsaved_scans(db)
     except Exception as exc:
         db.rollback()
         logger.exception(f"Hard-delete cleanup failed: {exc}")

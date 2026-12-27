@@ -5,6 +5,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from app.models import (
     ClaimDefectImage,
     ClaimDocument,
@@ -14,11 +16,13 @@ from app.models import (
     ReceiptStatus,
     User,
 )
+from app.models.notification_preference import UserNotificationPreferences
 from app.schemas import ReceiptCreate, ReceiptLineItemUpdate, ReceiptUpdate
 from app.services.deletion_service import DeletionService
-from app.services.notification_service import NotificationService
+from app.services.notification_service import NotificationService, _reminder_hour
 from app.services.receipt_service import ReceiptService
 from app.services.s3_service import MockS3Service
+from app.services.user_service import UserService
 
 
 class _DummyLLM:
@@ -347,8 +351,9 @@ def test_notification_service_and_reminder_logic(db_session) -> None:
 
     service.send_fcm = _capture_send  # type: ignore[assignment]
 
-    service._send_expiry_reminders(db_session, kind="warranty")
-    service._send_expiry_reminders(db_session, kind="return")
+    now = datetime.now(timezone.utc).replace(hour=3)
+    service._send_expiry_reminders(db_session, kind="warranty", now=now)
+    service._send_expiry_reminders(db_session, kind="return", now=now)
 
     # Should only send 2 payloads (1 warranty, 1 return), not 4.
     assert len(sent_payloads) == 2
@@ -439,3 +444,197 @@ def test_deletion_service_hard_delete_job(db_session) -> None:
     assert not s3.file_exists("old-receipt-front-key")
     assert not s3.file_exists("old-receipt-back-key")
     assert not s3.file_exists("old-claim-defect-img")
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "offset", "expected"),
+    [
+        (None, None, 330, 3),
+        # 03:00 UTC is 08:30 in Sri Lanka, so the default quiet hours are over.
+        (22, 8, 330, 3),
+        # Sent when quiet hours end instead of being dropped.
+        (22, 10, 330, 5),
+        (22, 8, None, 8),
+        (22, 8, -300, 13),
+        (3, 2, 0, 2),
+    ],
+)
+def test_quiet_hours_delay_reminders(start, end, offset, expected) -> None:
+    prefs = UserNotificationPreferences(
+        quiet_hours_start=start, quiet_hours_end=end, utc_offset_minutes=offset
+    )
+    assert _reminder_hour(prefs) == expected
+
+
+def test_reminder_is_sent_once_a_day_with_quiet_hours(db_session) -> None:
+    user = _create_user(db_session, uid="quiet-user")
+    service = NotificationService()
+    service.update_fcm_token(db_session, str(user.id), "token")
+    service.update_preferences(
+        db_session,
+        str(user.id),
+        {"quiet_hours_start": 22, "quiet_hours_end": 10, "utc_offset_minutes": 330},
+    )
+    midnight = datetime.now(timezone.utc).replace(hour=0)
+    receipt = Receipt(
+        id=str(uuid.uuid4()), user_id=str(user.id), status=ReceiptStatus.COMPLETED
+    )
+    db_session.add(receipt)
+    db_session.flush()
+    db_session.add(
+        ReceiptLineItem(
+            id=str(uuid.uuid4()),
+            receipt_id=str(receipt.id),
+            row_index=0,
+            item_description="Mouse",
+            warranty_expiry_date=midnight + timedelta(days=30),
+        )
+    )
+    db_session.commit()
+
+    sent_hours = []
+    for hour in range(24):
+        service.send_fcm = lambda **_: sent_hours.append(hour)  # type: ignore
+        service._send_expiry_reminders(
+            db_session, kind="warranty", now=midnight.replace(hour=hour)
+        )
+    assert sent_hours == [5]
+
+
+def test_quiet_hours_can_be_turned_off(db_session) -> None:
+    user = _create_user(db_session, uid="quiet-off-user")
+    service = NotificationService()
+    service.update_preferences(
+        db_session, str(user.id), {"quiet_hours_start": 22, "quiet_hours_end": 8}
+    )
+    prefs = service.update_preferences(
+        db_session,
+        str(user.id),
+        {
+            "quiet_hours_start": None,
+            "quiet_hours_end": None,
+            "warranty_lead_days": None,
+        },
+    )
+    assert prefs.quiet_hours_start is None
+    assert prefs.quiet_hours_end is None
+    assert prefs.warranty_lead_days == 30
+
+
+class _FailingS3(MockS3Service):
+    """S3 that can't delete the given files."""
+
+    def __init__(self, broken):
+        super().__init__("bucket")
+        self.broken = broken
+
+    def delete_files_bulk(self, object_keys):
+        results = super().delete_files_bulk(
+            [k for k in object_keys if k not in self.broken]
+        )
+        return results | {k: False for k in object_keys if k in self.broken}
+
+
+def test_records_are_kept_until_their_files_are_deleted(db_session) -> None:
+    old = datetime.now(timezone.utc) - timedelta(days=40)
+    user = _create_user(db_session, uid="retry-user")
+    prefix = f"users/{user.id}"
+    keys = [f"{prefix}/receipts/a/r.jpg", f"{prefix}/claims/c/claim.pdf"]
+    receipt = Receipt(
+        id=str(uuid.uuid4()),
+        user_id=str(user.id),
+        s3_object_key=keys[0],
+        status=ReceiptStatus.COMPLETED,
+        deleted_at=old,
+    )
+    db_session.add(receipt)
+    db_session.flush()
+    item = ReceiptLineItem(
+        id=str(uuid.uuid4()),
+        receipt_id=str(receipt.id),
+        row_index=0,
+        item_description="Item",
+        deleted_at=old,
+    )
+    db_session.add(item)
+    db_session.flush()
+    db_session.add(
+        ClaimDocument(
+            id=str(uuid.uuid4()),
+            receipt_id=str(receipt.id),
+            line_item_id=str(item.id),
+            issue_description="Issue",
+            generated_pdf_s3_key=keys[1],
+            deleted_at=old,
+        )
+    )
+    user.deleted_at = old  # type: ignore[assignment]
+    db_session.commit()
+
+    s3 = _FailingS3(broken={keys[1]})
+    for key in [*keys, f"{prefix}/receipts/b/unsaved.jpg"]:
+        s3.upload_file(b"x", key)
+
+    assert DeletionService(s3).run_hard_delete_job(db_session)["total"] == 0
+    assert db_session.query(ClaimDocument).count() == 1
+
+    s3.broken = set()
+    DeletionService(s3).run_hard_delete_job(db_session)
+    assert db_session.query(User).count() == 0
+    assert db_session.query(ClaimDocument).count() == 0
+    assert s3.storage == {}
+
+
+def test_only_old_unsaved_scans_are_deleted(db_session) -> None:
+    user = _create_user(db_session, uid="scan-user")
+    folder = f"users/{user.id}/receipts"
+    s3 = MockS3Service("bucket")
+    old = datetime.now(timezone.utc) - timedelta(days=8)
+
+    names = ["saved", "saved-back", "deleted", "unsaved", "recent"]
+    keys = {name: f"{folder}/{name}/scan.jpg" for name in names}
+    keys["claim"] = f"users/{user.id}/claims/c/claim.pdf"
+    keys["other-environment"] = "users/unknown/receipts/s/scan.jpg"
+    for name, key in keys.items():
+        s3.upload_file(b"x", key)
+        if name != "recent":
+            s3.modified[key] = old
+
+    saved = Receipt(
+        id=str(uuid.uuid4()),
+        user_id=str(user.id),
+        s3_object_key=keys["saved"],
+        status=ReceiptStatus.COMPLETED,
+    )
+    deleted = Receipt(
+        id=str(uuid.uuid4()),
+        user_id=str(user.id),
+        s3_object_key=keys["deleted"],
+        status=ReceiptStatus.COMPLETED,
+        deleted_at=datetime.now(timezone.utc),
+    )
+    db_session.add_all([saved, deleted])
+    db_session.flush()
+    db_session.add(
+        ReceiptImage(
+            id=str(uuid.uuid4()),
+            receipt_id=str(saved.id),
+            s3_object_key=keys["saved-back"],
+            image_type="BACK",
+        )
+    )
+    db_session.commit()
+
+    assert DeletionService(s3).delete_unsaved_scans(db_session) == 1
+    assert set(keys.values()) - set(s3.storage) == {keys["unsaved"]}
+
+
+def test_signing_in_again_restores_a_deleted_account(db_session) -> None:
+    service = UserService()
+    user = service.create_or_get_user(db_session, "uid-back", "back@example.com")
+    service.delete_user(db_session, str(user.id))
+    assert service.get_user_by_firebase_uid(db_session, "uid-back") is None
+
+    restored = service.create_or_get_user(db_session, "uid-back", "back@example.com")
+    assert restored.id == user.id
+    assert service.get_user_by_firebase_uid(db_session, "uid-back") is not None

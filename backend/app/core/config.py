@@ -129,7 +129,7 @@ class Settings(BaseSettings):
 
     # Scheduler
     ENABLE_SCHEDULER: bool = True
-    REMINDER_CHECK_HOUR: int = 3  # 3:00 AM UTC for notification sending
+    REMINDER_CHECK_HOUR: int = 3  # UTC; later for users in quiet hours
     CLEANUP_HOUR: int = 2
 
     # Reminders

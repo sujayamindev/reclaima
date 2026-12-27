@@ -146,6 +146,16 @@ class _FakeS3Client:
                 self.files.pop(key, None)
         return {"Deleted": deleted, "Errors": errors}
 
+    def get_paginator(self, operation):
+        assert operation == "list_objects_v2"
+        return self
+
+    def paginate(self, Bucket, Prefix):
+        # One file per page, and an empty last page without "Contents".
+        for key in [k for k in self.files if k.startswith(Prefix)]:
+            yield {"Contents": [{"Key": key, "LastModified": "now"}]}
+        yield {}
+
     def head_object(self, Bucket, Key):
         if Key not in self.files:
             raise _FakeClientError("404")
@@ -270,7 +280,7 @@ def test_mock_and_real_s3_service_behaviors() -> None:
     assert not mock.delete_file("k1")
 
     bulk = mock.delete_files_bulk(["a", "b"])
-    assert bulk == {"a": False, "b": False}
+    assert bulk == {"a": True, "b": True}
 
     fake_client = _FakeS3Client()
     fake_client.files["ok1"] = b"x"
@@ -291,6 +301,13 @@ def test_mock_and_real_s3_service_behaviors() -> None:
     assert bulk_results["bad2"] is False
 
     assert not service.file_exists("does-not-exist")
+
+    for key in ("users/1/a", "users/1/b", "users/2/c"):
+        fake_client.files[key] = b"x"
+    assert service.list_files("users/1/") == [
+        ("users/1/a", "now"),
+        ("users/1/b", "now"),
+    ]
 
 
 def test_textract_geometry_helpers() -> None:
