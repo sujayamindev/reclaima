@@ -5,8 +5,9 @@ Creates professional PDFs with receipt details, warranty information, and user d
 
 import logging
 from datetime import datetime, timezone
+from html import escape
 from io import BytesIO
-from typing import List, Optional, Protocol
+from typing import Any, List, Optional, Protocol, Sequence
 
 from PIL import Image as PILImage
 from reportlab.lib import colors  # type: ignore[import-untyped]
@@ -149,6 +150,35 @@ class PdfGenerationService:
                 logger.warning(f"Failed to load logo: {e}")
                 return None
         return None
+
+    def _details_table(self, rows: Sequence[Any]) -> Table:
+        """
+        Build a two-column table of labels and values.
+
+        Values are paragraphs, because plain strings in a table don't wrap and
+        run off the page. Line breaks typed by the user are kept.
+        """
+        value_style = ParagraphStyle(
+            "DetailValue",
+            fontName="Helvetica",
+            fontSize=9,
+            leading=11,
+            textColor=TEXT_PRIMARY,
+        )
+        cells = [
+            [
+                label,
+                Paragraph(
+                    "<br/>".join(
+                        escape(line, quote=False) for line in str(value).splitlines()
+                    ),
+                    value_style,
+                ),
+            ]
+            for label, value in rows
+        ]
+        # splitInRow lets a value that is taller than a page continue on the next.
+        return Table(cells, colWidths=[1.8 * inch, 4.2 * inch], splitInRow=1)
 
     def _add_page_footer(self, canvas_obj, doc, footer_text: str):
         """
@@ -337,7 +367,7 @@ class PdfGenerationService:
             ["Issue Description:", issue_description],
         ]
 
-        claim_table = Table(claim_data, colWidths=[1.8 * inch, 4.2 * inch])
+        claim_table = self._details_table(claim_data)
         claim_table.setStyle(
             TableStyle(
                 [
@@ -345,9 +375,7 @@ class PdfGenerationService:
                     ("ALIGN", (1, 0), (1, -1), "LEFT"),
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
                     ("FONT", (0, 0), (0, -1), "Helvetica-Bold", 10),
-                    ("FONT", (1, 0), (1, -1), "Helvetica", 9),
                     ("TEXTCOLOR", (0, 0), (0, -1), TEXT_SECONDARY),
-                    ("TEXTCOLOR", (1, 0), (1, -1), TEXT_PRIMARY),
                     ("TOPPADDING", (0, 0), (-1, -1), 8),
                     ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
                 ]
@@ -357,32 +385,32 @@ class PdfGenerationService:
         story.append(Spacer(1, 0.2 * inch))
 
         # ── Customer Information ────────────────────────────────────────
-        story.append(Paragraph("CUSTOMER INFORMATION", heading_style))
         customer_data = [
             ["Name:", user.display_name or "Not Provided"],
             ["Contact:", user.contact_number or "Not Provided"],
             ["Email:", user.email],
         ]
-        customer_table = Table(customer_data, colWidths=[1.8 * inch, 4.2 * inch])
+        customer_table = self._details_table(customer_data)
         customer_table.setStyle(
             TableStyle(
                 [
                     ("ALIGN", (0, 0), (-1, -1), "LEFT"),
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
                     ("FONT", (0, 0), (0, -1), "Helvetica-Bold", 9),
-                    ("FONT", (1, 0), (1, -1), "Helvetica", 9),
                     ("TEXTCOLOR", (0, 0), (0, -1), TEXT_SECONDARY),
-                    ("TEXTCOLOR", (1, 0), (1, -1), TEXT_PRIMARY),
                     ("TOPPADDING", (0, 0), (-1, -1), 5),
                     ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
                 ]
             )
         )
-        story.append(customer_table)
+        story.append(
+            KeepTogether(
+                [Paragraph("CUSTOMER INFORMATION", heading_style), customer_table]
+            )
+        )
         story.append(Spacer(1, 0.2 * inch))
 
         # ── Receipt Information ─────────────────────────────────────────
-        story.append(Paragraph("RECEIPT INFORMATION", heading_style))
         receipt_data = [
             ["Store Name:", receipt.store_name or "Unknown"],
             [
@@ -403,33 +431,34 @@ class PdfGenerationService:
                 ),
             ],
         ]
-        receipt_table = Table(receipt_data, colWidths=[1.8 * inch, 4.2 * inch])
+        receipt_table = self._details_table(receipt_data)
         receipt_table.setStyle(
             TableStyle(
                 [
                     ("ALIGN", (0, 0), (-1, -1), "LEFT"),
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
                     ("FONT", (0, 0), (0, -1), "Helvetica-Bold", 9),
-                    ("FONT", (1, 0), (1, -1), "Helvetica", 9),
                     ("TEXTCOLOR", (0, 0), (0, -1), TEXT_SECONDARY),
-                    ("TEXTCOLOR", (1, 0), (1, -1), TEXT_PRIMARY),
                     ("TOPPADDING", (0, 0), (-1, -1), 5),
                     ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
                 ]
             )
         )
-        story.append(receipt_table)
+        story.append(
+            KeepTogether(
+                [Paragraph("RECEIPT INFORMATION", heading_style), receipt_table]
+            )
+        )
         story.append(Spacer(1, 0.2 * inch))
 
         # ── Vendor Contact Information ──────────────────────────────────
-        story.append(Paragraph("VENDOR CONTACT INFORMATION", heading_style))
         vendor_data = [
             ["Address:", receipt.vendor_address or "Not Available"],
             ["Phone:", receipt.vendor_phone or "Not Available"],
             ["Email:", receipt.vendor_email or "Not Available"],
             ["Website:", receipt.vendor_url or "Not Available"],
         ]
-        vendor_table = Table(vendor_data, colWidths=[1.8 * inch, 4.2 * inch])
+        vendor_table = self._details_table(vendor_data)
         vendor_table.setStyle(
             TableStyle(
                 [
@@ -437,15 +466,17 @@ class PdfGenerationService:
                     ("ALIGN", (1, 0), (1, -1), "LEFT"),
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
                     ("FONT", (0, 0), (0, -1), "Helvetica-Bold", 9),
-                    ("FONT", (1, 0), (1, -1), "Helvetica", 9),
                     ("TEXTCOLOR", (0, 0), (0, -1), TEXT_SECONDARY),
-                    ("TEXTCOLOR", (1, 0), (1, -1), TEXT_PRIMARY),
                     ("TOPPADDING", (0, 0), (-1, -1), 5),
                     ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
                 ]
             )
         )
-        story.append(vendor_table)
+        story.append(
+            KeepTogether(
+                [Paragraph("VENDOR CONTACT INFORMATION", heading_style), vendor_table]
+            )
+        )
         story.append(Spacer(1, 0.3 * inch))
 
         # ── Receipt Images (Separate Full Pages) ─────────────────────────
