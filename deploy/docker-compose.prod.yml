@@ -153,7 +153,7 @@ services:
       start_period: 15s
 
   krakend:
-    image: devopsfaith/krakend:2.6.0
+    image: krakend:3.0.8
     container_name: smart-receipt-gateway-prod
     restart: always
     ports:

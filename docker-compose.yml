@@ -101,7 +101,7 @@ services:
 
   # KrakenD API Gateway
   krakend:
-    image: devopsfaith/krakend:2.6.0
+    image: krakend:3.0.8
     container_name: smart-receipt-gateway
     ports:
       - "8080:8080"

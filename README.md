@@ -78,7 +78,7 @@ On the device, Drift/SQLite caches receipts so lists load instantly and stay rea
 | Layer | Technology |
 |---|---|
 | **Mobile** | Flutter 3.44.1 · Dart · Riverpod 3 · Drift/SQLite · Dio |
-| **API Gateway** | KrakenD 2.6.0 |
+| **API Gateway** | KrakenD 3.0.8 |
 | **Backend** | FastAPI · Python 3.11 · SQLAlchemy · Alembic · Pydantic v2 · APScheduler |
 | **Database** | PostgreSQL 15 |
 | **OCR & AI** | AWS Textract (AnalyzeExpense) · AWS Bedrock (Claude Haiku) |

@@ -414,8 +414,8 @@ jobs:
           -e FC_ENABLE=1
           -e FIREBASE_PROJECT_ID=ci-placeholder
           -v "${{ github.workspace }}:/etc/krakend"
-          devopsfaith/krakend:2
-          check -c /etc/krakend/krakend.tmpl
+          krakend:3.0.8
+          check --lint -c /etc/krakend/krakend.tmpl
 
   backend_image:
     name: Build and Publish Backend Image
