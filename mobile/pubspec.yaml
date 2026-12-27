@@ -40,7 +40,7 @@ dependencies:
   
   # Firebase
   firebase_core: ^4.10.0
-  firebase_auth: ^6.6.1
+  firebase_auth: ^6.7.1
   firebase_messaging: ^16.6.0
   
   # Local Database
