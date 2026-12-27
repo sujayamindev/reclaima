@@ -178,6 +178,24 @@ Secret Scan gates all downstream jobs — if Gitleaks finds a credential in any 
 
 Signed Android APKs are published on the [Releases](https://github.com/sujayamindev/reclaima/releases) page. To release, raise both parts of `version` in `mobile/pubspec.yaml` (for example `1.0.2+2`) and merge to `main`: once Mobile CI and any backend deploy succeed, the pipeline tags the commit and publishes the APK.
 
+### Database backups
+
+The scheduler backs up the database to `backups/database/` in the S3 bucket every day at 01:00 UTC. Each backup is deleted after 30 days, by a lifecycle rule in `infra/aws_s3.tf`. A failed backup is logged as an error and reported to Sentry.
+
+To make a backup now, run this on the server:
+
+```bash
+docker exec smart-receipt-scheduler python -m app.services.backup_service backup
+```
+
+To restore the latest backup into a new database, next to the live one:
+
+```bash
+docker exec smart-receipt-scheduler python -m app.services.backup_service restore restore_test
+```
+
+Check the restored data before you point the app at it. The command refuses to write to a database that already exists.
+
 ---
 
 ## Running Locally

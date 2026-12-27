@@ -131,6 +131,7 @@ class Settings(BaseSettings):
     ENABLE_SCHEDULER: bool = True
     REMINDER_CHECK_HOUR: int = 3  # UTC; later for users in quiet hours
     CLEANUP_HOUR: int = 2
+    BACKUP_HOUR: int = 1  # UTC; before the cleanup
 
     # Reminders
     WARRANTY_REMINDER_DAYS: int = 30

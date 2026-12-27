@@ -71,6 +71,7 @@ async def lifespan(app: FastAPI):
                 BackgroundScheduler,  # type: ignore[import-untyped]
             )
 
+            from app.services.backup_service import run_database_backup
             from app.services.deletion_service import run_hard_delete_cleanup
             from app.services.notification_service import notification_service
 
@@ -99,10 +100,18 @@ async def lifespan(app: FastAPI):
                 minute=0,
                 id="hard_delete_cleanup",
             )
+            scheduler.add_job(
+                run_database_backup,
+                "cron",
+                hour=settings.BACKUP_HOUR,
+                minute=0,
+                id="database_backup",
+            )
             scheduler.start()
             logger.info(
                 f"APScheduler started — reminders from {settings.REMINDER_CHECK_HOUR:02d}:00 UTC, "
-                f"cleanup at {settings.CLEANUP_HOUR:02d}:00 UTC"
+                f"cleanup at {settings.CLEANUP_HOUR:02d}:00 UTC, "
+                f"database backup at {settings.BACKUP_HOUR:02d}:00 UTC"
             )
         except Exception as exc:
             logger.exception(f"Failed to start APScheduler: {exc}")
