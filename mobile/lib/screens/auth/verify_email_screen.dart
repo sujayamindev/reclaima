@@ -7,7 +7,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../../core/constants/app_constants.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/app_primary_button.dart';
-import '../main_shell.dart';
+import '../authenticated_root.dart';
 import 'login_screen.dart';
 
 class VerifyEmailScreen extends ConsumerStatefulWidget {
@@ -58,7 +58,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
         );
 
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const MainShell()),
+          MaterialPageRoute(builder: (_) => const AuthenticatedRoot()),
           (route) => false,
         );
       }

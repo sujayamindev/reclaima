@@ -281,12 +281,23 @@ class AuthService {
 
     final user = _auth.currentUser;
     if (user != null) {
+      // The reply to delete() can be lost although the account is gone, so
+      // also stop waiting once the user is signed out.
+      var finished = false;
+      Future<void> signedOut() async {
+        while (!finished && _auth.currentUser != null) {
+          await Future.delayed(const Duration(milliseconds: 500));
+        }
+      }
+
       try {
-        await user.delete();
+        await Future.any([user.delete(), signedOut()]);
         logger.i('User deleted successfully');
       } catch (e) {
         logger.e('Error deleting user from Firebase: $e');
         rethrow;
+      } finally {
+        finished = true;
       }
     }
   }

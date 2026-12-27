@@ -187,13 +187,16 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
 
     if (confirmed != true || !mounted) return;
 
+    final navigator = Navigator.of(context);
     setState(() => _isSaving = true);
     try {
       await ref.read(authControllerProvider.notifier).deleteAccount();
-      if (!mounted) return;
-
-      // In case auth change listener doesn't catch it fast enough.
-      Navigator.of(context).popUntil((route) => route.isFirst);
+      // The first route doesn't react to signing out if it was opened by the
+      // login screen, so going back to it is not enough.
+      navigator.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
     } catch (e) {
       logger.e('Delete account error: $e');
       if (!mounted) return;

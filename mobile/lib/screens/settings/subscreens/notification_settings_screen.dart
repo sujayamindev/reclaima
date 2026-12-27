@@ -18,6 +18,7 @@ class NotificationSettingsScreen extends ConsumerStatefulWidget {
 
 class _NotificationSettingsScreenState
     extends ConsumerState<NotificationSettingsScreen> {
+  bool _loaded = false;
   bool _warrantyReminders = true;
   bool _returnReminders = true;
   bool _processingAlerts = true;
@@ -35,26 +36,26 @@ class _NotificationSettingsScreenState
   @override
   void initState() {
     super.initState();
-    _initializeFromPreferences();
+    // The preferences usually arrive after the screen opens. Only the first
+    // ones are applied, so a slow reply can't undo a change made since.
+    ref.listenManual(notificationPreferencesControllerProvider, (_, next) {
+      final prefs = next.value;
+      if (_loaded || prefs == null) return;
+      _loaded = true;
+      setState(() => _showPreferences(prefs));
+    }, fireImmediately: true);
   }
 
-  void _initializeFromPreferences() {
-    final prefsAsync = ref.read(notificationPreferencesControllerProvider);
-    prefsAsync.whenData((prefs) {
-      if (prefs != null && mounted) {
-        setState(() {
-          _warrantyReminders = prefs.warrantyRemindersEnabled;
-          _returnReminders = prefs.returnRemindersEnabled;
-          _processingAlerts = prefs.ocrNotificationsEnabled;
-          _warrantyLeadDays = prefs.warrantyLeadDays;
-          _returnLeadDays = prefs.returnLeadDays;
-          _quietHoursEnabled =
-              prefs.quietHoursStart != null && prefs.quietHoursEnd != null;
-          _quietStart = TimeOfDay(hour: prefs.quietHoursStart ?? 22, minute: 0);
-          _quietEnd = TimeOfDay(hour: prefs.quietHoursEnd ?? 8, minute: 0);
-        });
-      }
-    });
+  void _showPreferences(NotificationPreferencesModel prefs) {
+    _warrantyReminders = prefs.warrantyRemindersEnabled;
+    _returnReminders = prefs.returnRemindersEnabled;
+    _processingAlerts = prefs.ocrNotificationsEnabled;
+    _warrantyLeadDays = prefs.warrantyLeadDays;
+    _returnLeadDays = prefs.returnLeadDays;
+    _quietHoursEnabled =
+        prefs.quietHoursStart != null && prefs.quietHoursEnd != null;
+    _quietStart = TimeOfDay(hour: prefs.quietHoursStart ?? 22, minute: 0);
+    _quietEnd = TimeOfDay(hour: prefs.quietHoursEnd ?? 8, minute: 0);
   }
 
   NotificationPreferencesModel _buildUpdatedPreferences(
@@ -85,6 +86,7 @@ class _NotificationSettingsScreenState
     } catch (e) {
       logger.e('Failed to save preferences: $e');
       if (mounted) {
+        setState(() => _showPreferences(basePrefs));
         AppSnackBar.showError(context, message: 'Failed to save preferences');
       }
     }
@@ -330,6 +332,15 @@ class _NotificationSettingsScreenState
     );
   }
 
+  Widget _buildLoadError(bool isDark) => Center(
+    child: Text(
+      'Failed to load settings',
+      style: AppTextStyles.bodySmall.copyWith(
+        color: AppColors.textPrimary(isDark),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -353,158 +364,153 @@ class _NotificationSettingsScreenState
       body: prefsAsync.when(
         loading: () =>
             Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (err, st) => Center(
-          child: Text(
-            'Failed to load settings',
-            style: AppTextStyles.bodySmall.copyWith(
-              color: AppColors.textPrimary(isDark),
-            ),
-          ),
-        ),
-        data: (_) => SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppDimensions.paddingPage,
-            8,
-            AppDimensions.paddingPage,
-            40,
-          ),
-          child: Column(
-            children: [
-              _buildSectionCard(
-                isDark,
-                'Reminder Types',
-                Symbols.tune_rounded,
-                [
-                  _buildToggleRow(
-                    isDark,
-                    icon: Symbols.verified_user_rounded,
-                    title: 'Warranty Reminders',
-                    subtitle: 'Alerts before warranty expiry',
-                    value: _warrantyReminders,
-                    onChanged: (v) {
-                      setState(() => _warrantyReminders = v);
-                      _savePreferences();
-                    },
-                  ),
-                  Divider(color: AppColors.border(isDark), height: 1),
-                  _buildToggleRow(
-                    isDark,
-                    icon: Symbols.keyboard_return_rounded,
-                    title: 'Return Window Reminders',
-                    subtitle: 'Alerts before return period ends',
-                    value: _returnReminders,
-                    onChanged: (v) {
-                      setState(() => _returnReminders = v);
-                      _savePreferences();
-                    },
-                  ),
-                  Divider(color: AppColors.border(isDark), height: 1),
-                  _buildToggleRow(
-                    isDark,
-                    icon: Symbols.document_scanner_rounded,
-                    title: 'Receipt Processing',
-                    subtitle: 'Alerts when receipt scan completes',
-                    value: _processingAlerts,
-                    onChanged: (v) {
-                      setState(() => _processingAlerts = v);
-                      _savePreferences();
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              _buildSectionCard(
-                isDark,
-                'Reminder Timing',
-                Symbols.schedule_rounded,
-                [
-                  _buildDropdownRow(
-                    isDark,
-                    icon: Symbols.event_note_rounded,
-                    title: 'Warranty Lead Time',
-                    options: _warrantyLeadOptions,
-                    selectedValue: _warrantyLeadDays,
-                    unit: 'days',
-                    enabled: _warrantyReminders,
-                    onChanged: (v) {
-                      setState(() => _warrantyLeadDays = v);
-                      _savePreferences();
-                    },
-                  ),
-                  Divider(color: AppColors.border(isDark), height: 1),
-                  _buildDropdownRow(
-                    isDark,
-                    icon: Symbols.event_note_rounded,
-                    title: 'Return Window Lead Time',
-                    options: _returnLeadOptions,
-                    selectedValue: _returnLeadDays,
-                    unit: 'days',
-                    enabled: _returnReminders,
-                    onChanged: (v) {
-                      setState(() => _returnLeadDays = v);
-                      _savePreferences();
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              _buildSectionCard(
-                isDark,
-                'Do Not Disturb',
-                Symbols.bedtime_rounded,
-                [
-                  _buildToggleRow(
-                    isDark,
-                    icon: Symbols.nights_stay_rounded,
-                    title: 'Quiet Hours',
-                    subtitle: 'Mute notifications during sleep',
-                    value: _quietHoursEnabled,
-                    onChanged: (v) {
-                      setState(() => _quietHoursEnabled = v);
-                      _savePreferences();
-                    },
-                  ),
-                  if (_quietHoursEnabled) ...[
-                    Divider(color: AppColors.border(isDark), height: 1),
-                    _buildTimePickerRow(
+        error: (_, _) => _buildLoadError(isDark),
+        data: (prefs) => prefs == null
+            ? _buildLoadError(isDark)
+            : SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppDimensions.paddingPage,
+                  8,
+                  AppDimensions.paddingPage,
+                  40,
+                ),
+                child: Column(
+                  children: [
+                    _buildSectionCard(
                       isDark,
-                      icon: Symbols.start_rounded,
-                      title: 'Start Time',
-                      time: _quietStart,
-                      onTap: () async {
-                        final time = await showTimePicker(
-                          context: context,
-                          initialTime: _quietStart,
-                        );
-                        if (time != null && mounted) {
-                          setState(() => _quietStart = time);
-                          _savePreferences();
-                        }
-                      },
+                      'Reminder Types',
+                      Symbols.tune_rounded,
+                      [
+                        _buildToggleRow(
+                          isDark,
+                          icon: Symbols.verified_user_rounded,
+                          title: 'Warranty Reminders',
+                          subtitle: 'Alerts before warranty expiry',
+                          value: _warrantyReminders,
+                          onChanged: (v) {
+                            setState(() => _warrantyReminders = v);
+                            _savePreferences();
+                          },
+                        ),
+                        Divider(color: AppColors.border(isDark), height: 1),
+                        _buildToggleRow(
+                          isDark,
+                          icon: Symbols.keyboard_return_rounded,
+                          title: 'Return Window Reminders',
+                          subtitle: 'Alerts before return period ends',
+                          value: _returnReminders,
+                          onChanged: (v) {
+                            setState(() => _returnReminders = v);
+                            _savePreferences();
+                          },
+                        ),
+                        Divider(color: AppColors.border(isDark), height: 1),
+                        _buildToggleRow(
+                          isDark,
+                          icon: Symbols.document_scanner_rounded,
+                          title: 'Receipt Processing',
+                          subtitle: 'Alerts when receipt scan completes',
+                          value: _processingAlerts,
+                          onChanged: (v) {
+                            setState(() => _processingAlerts = v);
+                            _savePreferences();
+                          },
+                        ),
+                      ],
                     ),
-                    Divider(color: AppColors.border(isDark), height: 1),
-                    _buildTimePickerRow(
+                    const SizedBox(height: 16),
+                    _buildSectionCard(
                       isDark,
-                      icon: Symbols.stop_rounded,
-                      title: 'End Time',
-                      time: _quietEnd,
-                      onTap: () async {
-                        final time = await showTimePicker(
-                          context: context,
-                          initialTime: _quietEnd,
-                        );
-                        if (time != null && mounted) {
-                          setState(() => _quietEnd = time);
-                          _savePreferences();
-                        }
-                      },
+                      'Reminder Timing',
+                      Symbols.schedule_rounded,
+                      [
+                        _buildDropdownRow(
+                          isDark,
+                          icon: Symbols.event_note_rounded,
+                          title: 'Warranty Lead Time',
+                          options: _warrantyLeadOptions,
+                          selectedValue: _warrantyLeadDays,
+                          unit: 'days',
+                          enabled: _warrantyReminders,
+                          onChanged: (v) {
+                            setState(() => _warrantyLeadDays = v);
+                            _savePreferences();
+                          },
+                        ),
+                        Divider(color: AppColors.border(isDark), height: 1),
+                        _buildDropdownRow(
+                          isDark,
+                          icon: Symbols.event_note_rounded,
+                          title: 'Return Window Lead Time',
+                          options: _returnLeadOptions,
+                          selectedValue: _returnLeadDays,
+                          unit: 'days',
+                          enabled: _returnReminders,
+                          onChanged: (v) {
+                            setState(() => _returnLeadDays = v);
+                            _savePreferences();
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    _buildSectionCard(
+                      isDark,
+                      'Do Not Disturb',
+                      Symbols.bedtime_rounded,
+                      [
+                        _buildToggleRow(
+                          isDark,
+                          icon: Symbols.nights_stay_rounded,
+                          title: 'Quiet Hours',
+                          subtitle: 'Mute notifications during sleep',
+                          value: _quietHoursEnabled,
+                          onChanged: (v) {
+                            setState(() => _quietHoursEnabled = v);
+                            _savePreferences();
+                          },
+                        ),
+                        if (_quietHoursEnabled) ...[
+                          Divider(color: AppColors.border(isDark), height: 1),
+                          _buildTimePickerRow(
+                            isDark,
+                            icon: Symbols.start_rounded,
+                            title: 'Start Time',
+                            time: _quietStart,
+                            onTap: () async {
+                              final time = await showTimePicker(
+                                context: context,
+                                initialTime: _quietStart,
+                              );
+                              if (time != null && mounted) {
+                                setState(() => _quietStart = time);
+                                _savePreferences();
+                              }
+                            },
+                          ),
+                          Divider(color: AppColors.border(isDark), height: 1),
+                          _buildTimePickerRow(
+                            isDark,
+                            icon: Symbols.stop_rounded,
+                            title: 'End Time',
+                            time: _quietEnd,
+                            onTap: () async {
+                              final time = await showTimePicker(
+                                context: context,
+                                initialTime: _quietEnd,
+                              );
+                              if (time != null && mounted) {
+                                setState(() => _quietEnd = time);
+                                _savePreferences();
+                              }
+                            },
+                          ),
+                        ],
+                      ],
                     ),
                   ],
-                ],
+                ),
               ),
-            ],
-          ),
-        ),
       ),
     );
   }

@@ -41,7 +41,7 @@ final class NotificationPreferencesControllerProvider
 }
 
 String _$notificationPreferencesControllerHash() =>
-    r'b8213a2b0bf034164edb40169193595317af75b0';
+    r'953b7feefb7090b9c21955277083fbbd89b86d79';
 
 abstract class _$NotificationPreferencesController
     extends $AsyncNotifier<NotificationPreferencesModel?> {
