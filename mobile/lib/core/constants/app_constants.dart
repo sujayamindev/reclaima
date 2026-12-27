@@ -35,7 +35,8 @@ class ApiConstants {
 /// App configuration constants
 class AppConstants {
   static const String appName = 'Reclaima';
-  static const String appVersion = '1.0.0';
+  // Must match `version` in pubspec.yaml; CI checks this.
+  static const String appVersion = '1.0.2';
 
   // File upload limits
   static const int maxFileSizeMB = 20;
