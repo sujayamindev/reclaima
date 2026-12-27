@@ -2,7 +2,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import '../core/utils/cached_files.dart';
+import '../core/utils/logger.dart';
 import '../data/models/user_model.dart';
+import '../services/claim_service.dart' show claimServiceProvider;
 import 'service_providers.dart';
 
 part 'auth_provider.g.dart';
@@ -54,6 +57,24 @@ class AuthController extends AsyncNotifier<void> {
   @override
   Future<void> build() async {}
 
+  /// Remove the previous user's data from this device.
+  ///
+  /// Also called before signing in, because earlier versions left it behind
+  /// and a sign-out can be cut short.
+  Future<void> _clearLocalData() async {
+    try {
+      await ref.read(databaseProvider).clearAll();
+      await clearCachedFiles();
+    } catch (e) {
+      logger.e('Failed to clear local data: $e');
+    }
+    if (!ref.mounted) return;
+    // Everything loaded for that user depends on one of these.
+    ref.invalidate(receiptServiceProvider);
+    ref.invalidate(claimServiceProvider);
+    ref.invalidate(notificationServiceProvider);
+  }
+
   /// Sign up with email and password
   Future<void> signUp({
     required String email,
@@ -62,6 +83,7 @@ class AuthController extends AsyncNotifier<void> {
   }) async {
     state = const AsyncValue.loading();
     try {
+      await _clearLocalData();
       await ref
           .read(authServiceProvider)
           .signUp(email: email, password: password, fullName: fullName);
@@ -77,6 +99,7 @@ class AuthController extends AsyncNotifier<void> {
   Future<void> signIn({required String email, required String password}) async {
     state = const AsyncValue.loading();
     try {
+      await _clearLocalData();
       await ref
           .read(authServiceProvider)
           .signIn(email: email, password: password);
@@ -90,6 +113,7 @@ class AuthController extends AsyncNotifier<void> {
   Future<void> signInWithGoogle() async {
     state = const AsyncValue.loading();
     try {
+      await _clearLocalData();
       await ref.read(authServiceProvider).signInWithGoogle();
       if (ref.mounted) state = const AsyncValue.data(null);
     } catch (e, st) {
@@ -101,6 +125,7 @@ class AuthController extends AsyncNotifier<void> {
   Future<void> signInWithApple() async {
     state = const AsyncValue.loading();
     try {
+      await _clearLocalData();
       await ref.read(authServiceProvider).signInWithApple();
       if (ref.mounted) state = const AsyncValue.data(null);
     } catch (e, st) {
@@ -148,6 +173,7 @@ class AuthController extends AsyncNotifier<void> {
   Future<void> deleteAccount() async {
     state = const AsyncValue.loading();
     try {
+      await ref.read(authServiceProvider).requireRecentSignIn();
       // Best effort deregister of FCM tokens before deletion
       try {
         await ref.read(notificationServiceProvider).deregisterToken();
@@ -155,6 +181,7 @@ class AuthController extends AsyncNotifier<void> {
         // Ignore errors, we are deleting the account anyway
       }
       await ref.read(authServiceProvider).deleteAccount();
+      await _clearLocalData();
       // Clearing state and resetting happens via the authState stream yielding null,
       // but we set this manually just in case
       if (ref.mounted) state = const AsyncValue.data(null);
@@ -170,6 +197,7 @@ class AuthController extends AsyncNotifier<void> {
     try {
       await ref.read(notificationServiceProvider).deregisterToken();
       await ref.read(authServiceProvider).signOut();
+      await _clearLocalData();
       if (ref.mounted) state = const AsyncValue.data(null);
     } catch (e, st) {
       if (ref.mounted) state = AsyncValue.error(e, st);

@@ -51,7 +51,7 @@ final class AuthControllerProvider
   AuthController create() => AuthController();
 }
 
-String _$authControllerHash() => r'53a471ac873ca5d7028d119b4b81eaa8bbb76915';
+String _$authControllerHash() => r'5f3929940a1c2a3094aa284ccee3016cfa43d3ec';
 
 /// Auth Controller
 ///

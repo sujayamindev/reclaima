@@ -1,4 +1,5 @@
 // coverage:ignore-file
+import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../core/utils/logger.dart';
 import '../data/models/user_model.dart';
@@ -251,21 +252,33 @@ class AuthService {
     }
   }
 
+  /// Throw `requires-recent-login` if Firebase would refuse to delete the
+  /// account, so this is known before any data is deleted.
+  Future<void> requireRecentSignIn() async {
+    final token = await _auth.currentUser?.getIdTokenResult(true);
+    final signedIn = token?.authTime;
+    final issued = token?.issuedAtTime;
+    if (signedIn == null || issued == null) return;
+
+    // Firebase allows 5 minutes; the rest of the deletion needs some of it.
+    if (issued.difference(signedIn) > const Duration(minutes: 4)) {
+      throw FirebaseAuthException(code: 'requires-recent-login');
+    }
+  }
+
   /// Delete current user account (Backend + Firebase)
   Future<void> deleteAccount() async {
     logger.i('Deleting user account...');
 
-    // Best-effort: remove the backend record. Don't let a backend HTTP error
-    // (transient outage, auth mismatch in test environments) block the user
-    // from deleting their Firebase account.
+    // The backend data goes first, because it can't be deleted without the
+    // Firebase login. If this fails, the login stays so the user can try again.
     try {
       await _apiService.delete(ApiConstants.authMe);
-    } catch (e) {
-      logger.w('Backend delete /auth/me failed (continuing): $e');
+    } on DioException catch (e) {
+      // 404: an earlier attempt already deleted it.
+      if (e.response?.statusCode != 404) rethrow;
     }
 
-    // Firebase Auth delete is the primary operation; requires-recent-login
-    // is re-thrown so the UI can prompt the user to re-authenticate.
     final user = _auth.currentUser;
     if (user != null) {
       try {

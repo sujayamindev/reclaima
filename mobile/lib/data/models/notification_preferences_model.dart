@@ -14,7 +14,7 @@ class NotificationPreferencesModel {
   final int warrantyLeadDays;
   final int returnLeadDays;
 
-  // Quiet hours (0-23 UTC hour values; null = no quiet hours)
+  // Quiet hours (0-23, local time; null = no quiet hours)
   final int? quietHoursStart;
   final int? quietHoursEnd;
 
