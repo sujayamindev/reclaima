@@ -175,6 +175,16 @@ class AppDatabase extends _$AppDatabase {
     },
   );
 
+  /// Delete everything, so the next person to sign in can't see it.
+  Future<void> clearAll() => transaction(() async {
+    // Children first; they reference the tables after them.
+    await delete(claimDefectImages).go();
+    await delete(claimDocuments).go();
+    await delete(uploadQueue).go();
+    await delete(receiptLineItems).go();
+    await delete(receipts).go();
+  });
+
   // Receipt operations
 
   /// Get all receipts

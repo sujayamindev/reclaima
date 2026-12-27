@@ -23,6 +23,7 @@ class NotificationService {
   /// and wires up foreground + tap handlers.
   Future<void> init() async {
     await _requestPermission();
+    await _uploadUtcOffset();
     final token = await _registerToken();
     if (token != null) {
       logger.d('FCM token registered: ${token.substring(0, 20)}...');
@@ -106,6 +107,19 @@ class NotificationService {
       await _uploadToken(token);
     }
     return token;
+  }
+
+  /// Quiet hours are in local time, so the backend needs the current offset.
+  /// Sent on every launch, because travel and daylight saving change it.
+  Future<void> _uploadUtcOffset() async {
+    try {
+      await _api.patch(
+        ApiConstants.notificationPreferences,
+        data: {'utcOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes},
+      );
+    } catch (e) {
+      logger.e('Failed to save the time zone: $e');
+    }
   }
 
   Future<void> _uploadToken(String token) async {

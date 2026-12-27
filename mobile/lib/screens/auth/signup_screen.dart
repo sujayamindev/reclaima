@@ -1,8 +1,10 @@
 // coverage:ignore-file
 import '../../widgets/app_snackbar.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/utils/validators.dart';
 import '../../providers/auth_provider.dart';
@@ -28,6 +30,13 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   final _confirmPasswordController = TextEditingController();
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+  late final _termsTap = _linkTo(AppConstants.termsUrl);
+  late final _privacyTap = _linkTo(AppConstants.privacyUrl);
+
+  TapGestureRecognizer _linkTo(String url) =>
+      TapGestureRecognizer()
+        ..onTap = () =>
+            launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 
   @override
   void dispose() {
@@ -35,6 +44,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _termsTap.dispose();
+    _privacyTap.dispose();
     super.dispose();
   }
 
@@ -61,6 +72,10 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    const linkStyle = TextStyle(
+      color: AppColors.primary,
+      decoration: TextDecoration.underline,
+    );
 
     // Listen to auth state changes and navigate directly to MainShell or VerifyEmail
     ref.listen<AsyncValue<dynamic>>(authStateProvider, (previous, next) {
@@ -231,6 +246,31 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                                 text: 'Sign Up',
                                 isLoading: authState.isLoading,
                                 onPressed: _submit,
+                              ),
+
+                              const SizedBox(height: 12),
+                              Text.rich(
+                                TextSpan(
+                                  text: 'By signing up, you agree to the ',
+                                  children: [
+                                    TextSpan(
+                                      text: 'Terms of Service',
+                                      style: linkStyle,
+                                      recognizer: _termsTap,
+                                    ),
+                                    const TextSpan(text: ' and have read the '),
+                                    TextSpan(
+                                      text: 'Privacy Policy',
+                                      style: linkStyle,
+                                      recognizer: _privacyTap,
+                                    ),
+                                    const TextSpan(text: '.'),
+                                  ],
+                                ),
+                                textAlign: TextAlign.center,
+                                style: AppTextStyles.caption.copyWith(
+                                  color: textSecondaryColor,
+                                ),
                               ),
 
                               // Already have an account

@@ -80,7 +80,6 @@ flutter {
 
 dependencies {
     implementation(platform("com.google.firebase:firebase-bom:34.9.0"))
-    implementation("com.google.firebase:firebase-analytics")
 
     // Patrol E2E tests run through the AndroidX Test Orchestrator.
     androidTestUtil("androidx.test:orchestrator:1.5.1")

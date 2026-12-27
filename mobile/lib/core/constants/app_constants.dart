@@ -38,6 +38,9 @@ class AppConstants {
   // Must match `version` in pubspec.yaml; CI checks this.
   static const String appVersion = '1.0.2';
 
+  static const String termsUrl = 'https://reclaima.sujaya.dev/terms/';
+  static const String privacyUrl = 'https://reclaima.sujaya.dev/privacy/';
+
   // File upload limits
   static const int maxFileSizeMB = 20;
   static const int maxFileSizeBytes = maxFileSizeMB * 1024 * 1024;
