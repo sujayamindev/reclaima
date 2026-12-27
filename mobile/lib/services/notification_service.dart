@@ -1,5 +1,6 @@
 // coverage:ignore-file
 import '../widgets/app_snackbar.dart';
+import 'dart:async';
 import 'dart:io';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +17,9 @@ class NotificationService {
 
   NotificationService(this._api);
 
+  // Static, because every sign-in creates a new service.
+  static final List<StreamSubscription<void>> _subscriptions = [];
+
   // ── Initialise ────────────────────────────────────────────────────────────
 
   /// Call once after Firebase is ready and the user is authenticated.
@@ -29,17 +33,23 @@ class NotificationService {
       logger.d('FCM token registered: ${token.substring(0, 20)}...');
     }
 
-    // Refresh token when it rotates (e.g. app reinstall)
-    FirebaseMessaging.instance.onTokenRefresh.listen((newToken) {
-      logger.d('FCM token refreshed');
-      _uploadToken(newToken);
-    });
-
-    // Foreground messages — show a snackbar via the global navigator
-    FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
-
-    // Background / terminated tap — called when user taps the notification
-    FirebaseMessaging.onMessageOpenedApp.listen(_handleNotificationTap);
+    // Replace the previous sign-in's listeners, so nothing is handled twice.
+    for (final subscription in _subscriptions) {
+      unawaited(subscription.cancel());
+    }
+    _subscriptions
+      ..clear()
+      ..addAll([
+        // Refresh token when it rotates (e.g. app reinstall)
+        FirebaseMessaging.instance.onTokenRefresh.listen((newToken) {
+          logger.d('FCM token refreshed');
+          _uploadToken(newToken);
+        }),
+        // Foreground messages — show a snackbar via the global navigator
+        FirebaseMessaging.onMessage.listen(_handleForegroundMessage),
+        // Background / terminated tap — called when user taps the notification
+        FirebaseMessaging.onMessageOpenedApp.listen(_handleNotificationTap),
+      ]);
 
     // Terminated state — app launched by tapping a notification
     final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
@@ -67,7 +77,7 @@ class NotificationService {
   }
 
   /// Persist notification preferences to the backend.
-  Future<NotificationPreferencesModel?> savePreferences(
+  Future<NotificationPreferencesModel> savePreferences(
     NotificationPreferencesModel prefs,
   ) async {
     try {
@@ -80,7 +90,7 @@ class NotificationService {
       );
     } catch (e) {
       logger.e('Failed to save notification preferences: $e');
-      return null;
+      rethrow;
     }
   }
 

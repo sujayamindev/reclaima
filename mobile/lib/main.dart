@@ -9,10 +9,9 @@ import 'core/constants/app_theme.dart';
 import 'core/utils/logger.dart';
 import 'core/utils/navigation.dart';
 import 'providers/auth_provider.dart';
-import 'providers/service_providers.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/verify_email_screen.dart';
-import 'screens/main_shell.dart';
+import 'screens/authenticated_root.dart';
 import 'screens/receipt/product_detail_screen.dart';
 
 /// Top-level FCM background / terminated message handler.
@@ -98,7 +97,7 @@ class MyApp extends ConsumerWidget {
             FlutterNativeSplash.remove();
             return const VerifyEmailScreen();
           }
-          return const _AuthenticatedRoot();
+          return const AuthenticatedRoot();
         },
         loading: () =>
             const Scaffold(body: Center(child: CircularProgressIndicator())),
@@ -109,37 +108,4 @@ class MyApp extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// Wraps [MainShell] and initialises [NotificationService] once the widget
-/// tree is bound and the user is authenticated.
-class _AuthenticatedRoot extends ConsumerStatefulWidget {
-  const _AuthenticatedRoot();
-
-  @override
-  ConsumerState<_AuthenticatedRoot> createState() => _AuthenticatedRootState();
-}
-
-class _AuthenticatedRootState extends ConsumerState<_AuthenticatedRoot> {
-  bool _notifInitialised = false;
-
-  @override
-  void initState() {
-    super.initState();
-    // Defer to post-frame so navigatorKey.currentContext is bound
-    WidgetsBinding.instance.addPostFrameCallback((_) => _initNotifications());
-  }
-
-  Future<void> _initNotifications() async {
-    if (_notifInitialised) return;
-    _notifInitialised = true;
-    try {
-      await ref.read(notificationServiceProvider).init();
-    } catch (e) {
-      logger.e('Notification init error: $e');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => const MainShell();
 }

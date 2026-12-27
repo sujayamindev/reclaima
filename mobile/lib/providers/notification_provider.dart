@@ -27,16 +27,15 @@ class NotificationPreferencesController
   }
 
   /// Persist updated preferences and update local state optimistically.
+  /// If that fails, restores the previous state and throws.
   Future<void> save(NotificationPreferencesModel updated) async {
-    // Optimistic update
+    final previous = state;
     state = AsyncValue.data(updated);
     try {
-      final saved = await ref
-          .read(notificationServiceProvider)
-          .savePreferences(updated);
-      if (saved != null) state = AsyncValue.data(saved);
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
+      await ref.read(notificationServiceProvider).savePreferences(updated);
+    } catch (_) {
+      if (ref.mounted) state = previous;
+      rethrow;
     }
   }
 

@@ -11,7 +11,7 @@ import '../../providers/auth_provider.dart';
 import '../../widgets/app_primary_button.dart';
 import '../../widgets/app_text_field.dart';
 import '../../widgets/app_social_button.dart';
-import '../main_shell.dart';
+import '../authenticated_root.dart';
 import 'login_screen.dart';
 import 'verify_email_screen.dart';
 
@@ -72,10 +72,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    const linkStyle = TextStyle(
-      color: AppColors.primary,
-      decoration: TextDecoration.underline,
-    );
+    const linkStyle = TextStyle(color: AppColors.primary);
 
     // Listen to auth state changes and navigate directly to MainShell or VerifyEmail
     ref.listen<AsyncValue<dynamic>>(authStateProvider, (previous, next) {
@@ -89,7 +86,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
             );
           } else {
             Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute(builder: (_) => const MainShell()),
+              MaterialPageRoute(builder: (_) => const AuthenticatedRoot()),
               (route) => false,
             );
           }
