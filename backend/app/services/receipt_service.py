@@ -10,12 +10,12 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional, cast
 
-from dateutil import parser as dateutil_parser  # type: ignore[import-untyped]
 from dateutil.relativedelta import relativedelta  # type: ignore[import-untyped]
 from sqlalchemy import and_
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import settings
+from app.core.dates import parse_receipt_date
 from app.models import Receipt, ReceiptImage, ReceiptStatus
 from app.models.claim_document import ClaimDocument
 from app.models.receipt_line_item import ReceiptLineItem
@@ -242,9 +242,7 @@ class ReceiptService:
                 purchase_date = None
                 if extracted.get("purchase_date"):
                     try:
-                        purchase_date = dateutil_parser.parse(
-                            extracted["purchase_date"], dayfirst=False
-                        )
+                        purchase_date = parse_receipt_date(extracted["purchase_date"])
                     except (ValueError, TypeError, OverflowError):
                         logger.warning(
                             f"OCR extract: could not parse purchase_date: "
@@ -407,9 +405,7 @@ class ReceiptService:
         purchase_date = None
         if extracted.get("purchase_date"):
             try:
-                purchase_date = dateutil_parser.parse(
-                    extracted["purchase_date"], dayfirst=False
-                )
+                purchase_date = parse_receipt_date(extracted["purchase_date"])
             except (ValueError, TypeError, OverflowError):
                 logger.warning(
                     f"OCR extract: could not parse purchase_date: "
@@ -655,8 +651,10 @@ class ReceiptService:
                 # Textract may return "03/05/2023", "03 MAY 2023", ISO 8601…
                 if extracted.get("purchase_date"):
                     try:
-                        receipt.purchase_date = dateutil_parser.parse(
-                            extracted["purchase_date"], dayfirst=False
+                        setattr(
+                            receipt,
+                            "purchase_date",
+                            parse_receipt_date(extracted["purchase_date"]),
                         )
                     except (ValueError, TypeError, OverflowError):
                         logger.warning(

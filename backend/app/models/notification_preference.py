@@ -36,9 +36,12 @@ class UserNotificationPreferences(Base):
     warranty_lead_days = Column(Integer, nullable=False, default=30)
     return_lead_days = Column(Integer, nullable=False, default=3)
 
-    # Quiet hours (24-h clock, e.g. start=22, end=8 means 10 PM – 8 AM)
+    # Quiet hours in the user's local time (24-h clock, e.g. start=22, end=8
+    # means 10 PM – 8 AM)
     quiet_hours_start = Column(Integer, nullable=True)  # 0-23
     quiet_hours_end = Column(Integer, nullable=True)  # 0-23
+    # The user's offset from UTC; null for app versions that don't send it
+    utc_offset_minutes = Column(Integer, nullable=True)
 
     # Timestamps
     created_at = Column(

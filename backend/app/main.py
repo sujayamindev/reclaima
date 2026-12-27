@@ -75,19 +75,19 @@ async def lifespan(app: FastAPI):
             from app.services.notification_service import notification_service
 
             scheduler = BackgroundScheduler(timezone="UTC")
-            # Warranty reminders — daily at 3:00 AM UTC
+            # Reminder jobs run every hour, because quiet hours decide when each
+            # user gets theirs. Each user is served in one of those hours a day.
             scheduler.add_job(
                 notification_service.run_warranty_reminders,
                 "cron",
-                hour=settings.REMINDER_CHECK_HOUR,
+                hour="*",
                 minute=0,
                 id="warranty_reminders",
             )
-            # Return deadline reminders — daily at 3:05 AM UTC (5 min after warranty job)
             scheduler.add_job(
                 notification_service.run_return_reminders,
                 "cron",
-                hour=settings.REMINDER_CHECK_HOUR,
+                hour="*",
                 minute=5,
                 id="return_reminders",
             )
@@ -101,7 +101,7 @@ async def lifespan(app: FastAPI):
             )
             scheduler.start()
             logger.info(
-                f"APScheduler started — reminder jobs at {settings.REMINDER_CHECK_HOUR:02d}:00 UTC (3:00 AM UTC), "
+                f"APScheduler started — reminders from {settings.REMINDER_CHECK_HOUR:02d}:00 UTC, "
                 f"cleanup at {settings.CLEANUP_HOUR:02d}:00 UTC"
             )
         except Exception as exc:

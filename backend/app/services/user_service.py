@@ -86,7 +86,10 @@ class UserService:
         self, db: Session, firebase_uid: Optional[str]
     ) -> Optional[User]:
         """
-        Get user by Firebase UID.
+        Get user by Firebase UID. Deleted accounts are not returned, so the app
+        registers again and create_or_get_user restores the account. Otherwise
+        someone who kept using a deleted account would lose their new receipts
+        when it is purged.
 
         Args:
             db: Database session
@@ -97,7 +100,11 @@ class UserService:
         """
         if not firebase_uid:
             return None
-        return db.query(User).filter(User.firebase_uid == firebase_uid).first()
+        return (
+            db.query(User)
+            .filter(User.firebase_uid == firebase_uid, User.deleted_at.is_(None))
+            .first()
+        )
 
     def get_user_by_id(self, db: Session, user_id: str) -> Optional[User]:
         """

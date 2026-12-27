@@ -4,6 +4,7 @@ Simulates S3 operations without requiring real AWS credentials.
 """
 
 import logging
+from datetime import datetime, timezone
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -21,6 +22,7 @@ class MockS3Service:
         """
         self.bucket_name = bucket_name
         self.storage: dict[str, bytes] = {}  # In-memory storage
+        self.modified: dict[str, datetime] = {}
         logger.info(f"MockS3Service initialized for bucket: {bucket_name}")
 
     def upload_file(
@@ -44,6 +46,7 @@ class MockS3Service:
         """
         # Store file in memory
         self.storage[object_key] = file_content
+        self.modified[object_key] = datetime.now(timezone.utc)
 
         logger.info(
             f"[MOCK] Uploaded file to S3: {object_key} ({len(file_content)} bytes, {content_type})"
@@ -128,7 +131,9 @@ class MockS3Service:
         """
         results = {}
         for key in object_keys:
-            results[key] = self.delete_file(key)
+            # Like S3, report a missing file as deleted.
+            self.delete_file(key)
+            results[key] = True
 
         successful = sum(1 for v in results.values() if v)
         logger.info(
@@ -150,6 +155,10 @@ class MockS3Service:
         exists = object_key in self.storage
         logger.debug(f"[MOCK] File exists check: {object_key} = {exists}")
         return exists
+
+    def list_files(self, prefix: str) -> list[tuple[str, datetime]]:
+        """Return the key and last-modified time of every file under a prefix."""
+        return [(k, self.modified[k]) for k in self.storage if k.startswith(prefix)]
 
 
 class RealS3Service:
@@ -356,6 +365,17 @@ class RealS3Service:
             return True
         except self.ClientError:
             return False
+
+    def list_files(self, prefix: str) -> list[tuple[str, datetime]]:
+        """Return the key and last-modified time of every file under a prefix."""
+        pages = self.s3_client.get_paginator("list_objects_v2").paginate(
+            Bucket=self.bucket_name, Prefix=prefix
+        )
+        return [
+            (item["Key"], item["LastModified"])
+            for page in pages
+            for item in page.get("Contents", [])
+        ]
 
 
 def get_s3_service(bucket_name: str, use_mock: bool = True, region: str = "us-east-1"):

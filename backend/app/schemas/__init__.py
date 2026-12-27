@@ -430,8 +430,9 @@ class UserNotificationPreferencesBase(BaseModel):
     ocr_notifications_enabled: bool = True
     warranty_lead_days: int = 30  # days before warranty expiry to send push
     return_lead_days: int = 3  # days before return deadline to send push
-    quiet_hours_start: Optional[int] = None  # 0-23
-    quiet_hours_end: Optional[int] = None  # 0-23
+    quiet_hours_start: Optional[int] = None  # 0-23, local time
+    quiet_hours_end: Optional[int] = None  # 0-23, local time
+    utc_offset_minutes: Optional[int] = None
 
 
 class UserNotificationPreferencesUpdate(BaseModel):
@@ -442,8 +443,9 @@ class UserNotificationPreferencesUpdate(BaseModel):
     ocr_notifications_enabled: Optional[bool] = None
     warranty_lead_days: Optional[int] = None
     return_lead_days: Optional[int] = None
-    quiet_hours_start: Optional[int] = None
-    quiet_hours_end: Optional[int] = None
+    quiet_hours_start: Optional[int] = Field(None, ge=0, le=23)
+    quiet_hours_end: Optional[int] = Field(None, ge=0, le=23)
+    utc_offset_minutes: Optional[int] = Field(None, ge=-840, le=840)
 
     model_config = ConfigDict(populate_by_name=True, alias_generator=to_camel)
 

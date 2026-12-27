@@ -10,6 +10,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.models.notification_preference import UserNotificationPreferences
 from app.models.receipt import Receipt
 from app.models.receipt_line_item import ReceiptLineItem
@@ -22,10 +23,12 @@ _DEFAULT_WARRANTY_LEAD = 30
 _DEFAULT_RETURN_LEAD = 3
 # Window (days) for a single DB query to cover every possible lead-time value.
 _MAX_LEAD_DAYS = 90
+# Preferences that can be cleared by sending null.
+_CLEARABLE_FIELDS = {"quiet_hours_start", "quiet_hours_end"}
 
 
 def _is_quiet_hour(hour: int, start: int, end: int) -> bool:
-    """Return True if *hour* (UTC 0-23) falls within the [start, end) window.
+    """Return True if *hour* (0-23) falls within the [start, end) window.
 
     Handles overnight windows (e.g. start=22, end=8).
     """
@@ -33,6 +36,29 @@ def _is_quiet_hour(hour: int, start: int, end: int) -> bool:
         return start <= hour < end
     # Overnight window — wraps midnight
     return hour >= start or hour < end
+
+
+def _reminder_hour(prefs: Optional[UserNotificationPreferences]) -> int:
+    """Return the UTC hour at which a user's daily reminders are sent.
+
+    This is REMINDER_CHECK_HOUR, or the first hour after it that is outside the
+    user's quiet hours, so quiet hours delay a reminder instead of dropping it.
+    """
+    check_hour = settings.REMINDER_CHECK_HOUR
+    if (
+        prefs is None
+        or prefs.quiet_hours_start is None
+        or prefs.quiet_hours_end is None
+    ):
+        return check_hour
+
+    start, end = int(prefs.quiet_hours_start), int(prefs.quiet_hours_end)
+    offset = int(prefs.utc_offset_minutes or 0)
+    for hour in ((check_hour + i) % 24 for i in range(24)):
+        local_hour = (hour * 60 + offset) // 60 % 24
+        if not _is_quiet_hour(local_hour, start, end):
+            return hour
+    return check_hour
 
 
 class NotificationService:
@@ -60,7 +86,9 @@ class NotificationService:
         """Upsert notification preferences for *user_id*."""
         prefs = self.get_or_create_preferences(db, user_id)
         for field, value in update_data.items():
-            if value is not None and hasattr(prefs, field):
+            if (value is not None or field in _CLEARABLE_FIELDS) and hasattr(
+                prefs, field
+            ):
                 setattr(prefs, field, value)
         setattr(prefs, "updated_at", datetime.now(timezone.utc))
         db.commit()
@@ -154,7 +182,7 @@ class NotificationService:
     # ── APScheduler Job: Warranty reminders ──────────────────────────────────
 
     def run_warranty_reminders(self) -> None:
-        """Daily scheduler job — notify users whose warranty expires on their lead-time day."""
+        """Hourly scheduler job — notify users whose warranty expires on their lead-time day."""
         from app.db.session import SessionLocal
 
         db = SessionLocal()
@@ -168,7 +196,7 @@ class NotificationService:
     # ── APScheduler Job: Return reminders ────────────────────────────────────
 
     def run_return_reminders(self) -> None:
-        """Daily scheduler job — notify users whose return deadline falls on their lead-time day."""
+        """Hourly scheduler job — notify users whose return deadline falls on their lead-time day."""
         from app.db.session import SessionLocal
 
         db = SessionLocal()
@@ -181,8 +209,11 @@ class NotificationService:
 
     # ── Internal helpers ──────────────────────────────────────────────────────
 
-    def _send_expiry_reminders(self, db: Session, kind: str) -> None:
-        now = datetime.now(timezone.utc)
+    def _send_expiry_reminders(
+        self, db: Session, kind: str, now: Optional[datetime] = None
+    ) -> None:
+        """Send the reminders of every user whose reminder hour is the current one."""
+        now = now or datetime.now(timezone.utc)
         today = now.date()
         current_hour = now.hour
 
@@ -222,6 +253,9 @@ class NotificationService:
 
         sent = 0
         for item, user, prefs in rows:
+            if _reminder_hour(prefs) != current_hour:
+                continue
+
             # ── Check toggle ───────────────────────────────────────────────
             if kind == "warranty":
                 # Check item-level toggle first
@@ -265,20 +299,6 @@ class NotificationService:
             expiry_date = raw_dt.date() if hasattr(raw_dt, "date") else raw_dt
             target_date = today + timedelta(days=lead)
             if expiry_date != target_date:
-                continue
-
-            # ── Respect quiet hours (UTC) ──────────────────────────────────
-            if (
-                prefs
-                and prefs.quiet_hours_start is not None
-                and prefs.quiet_hours_end is not None
-                and _is_quiet_hour(
-                    current_hour, prefs.quiet_hours_start, prefs.quiet_hours_end
-                )
-            ):
-                logger.debug(
-                    f"Skipping notification for user {user.id} — quiet hours active"
-                )
                 continue
 
             # ── Build and send ─────────────────────────────────────────────

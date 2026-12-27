@@ -636,12 +636,17 @@ def test_run_hard_delete_cleanup(monkeypatch) -> None:
     class _DummyS3:
         pass
 
+    calls: list[str] = []
+
     class _DummyDeletionService:
         def __init__(self, s3):
             self.s3 = s3
 
         def run_hard_delete_job(self, db):
             return {"total": 1, "users": 0, "receipts": 0, "line_items": 0, "claims": 1}
+
+        def delete_unsaved_scans(self, db):
+            calls.append("unsaved_scans")
 
     class _DummyDB:
         def close(self):
@@ -656,3 +661,4 @@ def test_run_hard_delete_cleanup(monkeypatch) -> None:
 
     # Execute the cleanup wrapper
     deletion_service.run_hard_delete_cleanup()
+    assert calls == ["unsaved_scans"]
