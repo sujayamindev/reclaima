@@ -5,9 +5,9 @@ Creates professional PDFs with receipt details, warranty information, and user d
 
 import logging
 from datetime import datetime, timezone
+from html import escape
 from io import BytesIO
 from typing import Any, List, Optional, Protocol, Sequence
-from xml.sax.saxutils import escape
 
 from PIL import Image as PILImage
 from reportlab.lib import colors  # type: ignore[import-untyped]
@@ -169,7 +169,9 @@ class PdfGenerationService:
             [
                 label,
                 Paragraph(
-                    "<br/>".join(escape(line) for line in str(value).splitlines()),
+                    "<br/>".join(
+                        escape(line, quote=False) for line in str(value).splitlines()
+                    ),
                     value_style,
                 ),
             ]
