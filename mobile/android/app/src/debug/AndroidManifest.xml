@@ -11,9 +11,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.DISABLE_KEYGUARD"/>
 
-    <!-- Debug-only: allow cleartext HTTP so E2E tests can reach the backend VM
-         (http://168.138.170.92:8000) and the local Firebase Admin test helper
-         (http://10.0.2.2:<port>). Production (main manifest) is unaffected. -->
+    <!-- Debug-only: allow cleartext HTTP so E2E tests can reach the local
+         Firebase Admin test helper (http://10.0.2.2:<port>). Production (main
+         manifest) is unaffected. -->
     <application
         android:usesCleartextTraffic="true"
         tools:replace="android:usesCleartextTraffic"/>

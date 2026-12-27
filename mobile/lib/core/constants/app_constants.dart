@@ -11,7 +11,7 @@ class ApiConstants {
   // Override at build time with --dart-define=API_BASE_URL=... (used by E2E tests).
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://168.138.170.92:8000/api/v1',
+    defaultValue: 'https://api.reclaima.sujaya.dev/api/v1',
   );
 
   // For Android emulator to access host machine
