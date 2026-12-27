@@ -3,14 +3,11 @@ Health check and system status routes.
 """
 
 import logging
-from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
-from app.core.security import firebase_auth
 from app.db.session import get_db
 from app.schemas import HealthCheckResponse
 
@@ -24,27 +21,18 @@ async def health_check(db: Session = Depends(get_db)):
     """
     Health check endpoint for monitoring.
 
+    Public, so it returns only the overall status and logs the details.
+
     Returns:
-        System health status
+        "healthy", or "degraded" if the database is unreachable
     """
-    # Check database connection
-    db_status = "healthy"
     try:
         db.execute(text("SELECT 1"))
     except Exception:
-        db_status = "unhealthy"
+        logger.exception("Health check degraded: database unreachable")
+        return HealthCheckResponse(status="degraded")
 
-    # Check Firebase initialization
-    firebase_status = "initialized" if firebase_auth._initialized else "not configured"
-
-    return HealthCheckResponse(
-        status="healthy" if db_status == "healthy" else "degraded",
-        version=settings.VERSION,
-        timestamp=datetime.now(timezone.utc),
-        database=db_status,
-        firebase=firebase_status,
-        aws_mock=settings.USE_MOCK_AWS,
-    )
+    return HealthCheckResponse(status="healthy")
 
 
 @router.get("/ready")

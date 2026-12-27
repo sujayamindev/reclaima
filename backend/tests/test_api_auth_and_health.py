@@ -38,7 +38,7 @@ def test_health_check_db_failure(monkeypatch):
     else:
         app.dependency_overrides.pop(get_db, None)
     assert response.status_code == 200
-    assert response.json()["status"] == "degraded"
+    assert response.json() == {"status": "degraded"}
 
 
 def test_global_exception_handlers_hide_details(monkeypatch):

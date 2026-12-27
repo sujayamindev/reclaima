@@ -487,8 +487,3 @@ class HealthCheckResponse(BaseModel):
     """Health check response."""
 
     status: str
-    version: str
-    timestamp: datetime
-    database: str
-    firebase: str
-    aws_mock: bool
