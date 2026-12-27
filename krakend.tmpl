@@ -224,6 +224,11 @@
       "input_headers": [
         "*"
       ],
+      "input_query_strings": [
+        "page",
+        "page_size",
+        "status"
+      ],
       "extra_config": {
         "qos/ratelimit/router": {
           "client_max_rate": 1.66,
@@ -530,6 +535,9 @@
       "input_headers": [
         "*"
       ],
+      "input_query_strings": [
+        "include_expired"
+      ],
       "extra_config": {
         "qos/ratelimit/router": {
           "client_max_rate": 1.66,
@@ -563,6 +571,9 @@
       "output_encoding": "no-op",
       "input_headers": [
         "*"
+      ],
+      "input_query_strings": [
+        "include_expired"
       ],
       "extra_config": {
         "qos/ratelimit/router": {
@@ -733,6 +744,10 @@
       "output_encoding": "no-op",
       "input_headers": [
         "*"
+      ],
+      "input_query_strings": [
+        "receipt_id",
+        "line_item_id"
       ],
       "extra_config": {
         "qos/ratelimit/router": {
