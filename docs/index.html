@@ -1538,10 +1538,9 @@
 
         <div class="feat-card fade">
           <div class="feat-icon"><span class="material-symbols-rounded">wifi_off</span></div>
-          <h3>Offline-first</h3>
-          <p>Every receipt, line item and claim is stored in Drift/SQLite and synced to the backend when online.
-            Warranty data
-            remains fully accessible without an internet connection.</p>
+          <h3>Offline receipt list</h3>
+          <p>The store, date and total of each receipt are cached in Drift/SQLite, so the list still shows without
+            an internet connection. Items, warranties and edits need to be online.</p>
           <span class="feat-tag">Drift · SQLite</span>
         </div>
 
@@ -1665,8 +1664,8 @@
                 style="color:var(--c-muted)">phone_iphone</span>
             </div>
             <div class="arch-box-text">
-              <div class="title">Flutter Mobile App — iOS &amp; Android</div>
-              <div class="sub">Riverpod state management · Drift/SQLite offline store · Firebase Auth SDK · Firebase
+              <div class="title">Flutter Mobile App — Android</div>
+              <div class="sub">Riverpod state management · Drift/SQLite receipt cache · Firebase Auth SDK · Firebase
                 Cloud Messaging · Dio HTTP</div>
             </div>
           </div>
@@ -1773,7 +1772,7 @@
               style="font-size:22px;color:var(--c-accent);font-variation-settings:'FILL' 1,'wght' 700">phone_iphone</i>
             <h3>Mobile</h3>
           </div>
-          <p class="stack-sub">Flutter 3 · cross-platform iOS &amp; Android · offline-first with local SQLite</p>
+          <p class="stack-sub">Flutter 3 · Android · receipt list cached in local SQLite</p>
           <div class="tech-list">
             <span class="tech-pill"><span class="d"></span>Flutter 3</span>
             <span class="tech-pill"><span class="d"></span>Riverpod</span>
@@ -1833,7 +1832,7 @@
           <div class="p-step">06 · Persist</div>
           <div class="p-num">6</div>
           <div class="p-title">PostgreSQL + Drift</div>
-          <div class="p-sub">Synced to backend · cached locally in SQLite for offline access</div>
+          <div class="p-sub">Saved by the backend · receipt headers cached on the phone in SQLite</div>
         </div>
       </div>
 
@@ -2011,9 +2010,9 @@
     <div class="wrap">
       <div class="eyebrow fade">CI / CD</div>
       <h2 class="h2 fade">Automated quality gates on every push.</h2>
-      <p class="body-muted fade">Six GitHub Actions jobs gate every push to <code
+      <p class="body-muted fade">GitHub Actions checks every push to <code
           style="font-family:'JetBrains Mono',monospace;font-size:13px;background:var(--c-surface);border:1px solid var(--c-border);padding:2px 8px;border-radius:6px">main</code>
-        — the backend ships only when all pass.
+        — the backend ships only when the secret scan, backend and gateway checks pass.
       </p>
       <div class="ci-tracks">
         <div class="fade">
@@ -2125,8 +2124,9 @@
               MIT-licensed, self-hostable, and has a free cloud tier that covers unlimited secrets, environments,
               machine identity auth, GitHub Actions integration, and a CLI — everything this stack needs at no cost. In
               practice, the deploy script fetches database credentials from Infisical before containers start, and the
-              application fetches the remaining secrets at startup. No credentials are written to the server filesystem
-              at any point.
+              application fetches the remaining secrets at startup. No database or AWS credentials are kept in
+              <code>.env</code> files; the database URL and the Infisical identity reach the containers as environment
+              variables, and the Firebase key is a file mounted read-only.
             </div>
           </details>
 
@@ -2221,11 +2221,11 @@
             <div class="answer">
               Flutter compiles to native ARM code rather than bridging to native components at runtime, which
               eliminates a category of platform-specific rendering quirks and performance inconsistencies. Dart's
-              strong typing catches more bugs at compile time than JavaScript would. Drift, the offline-first
+              strong typing catches more bugs at compile time than JavaScript would. Drift, the
               SQLite layer, has excellent Flutter integration — the generated Dart code fits naturally into the
               Riverpod state management pattern used throughout the app. React Native would have worked, but
-              Flutter's consistent rendering model and the Drift ecosystem made it the cleaner choice for an
-              offline-first mobile app.
+              Flutter's consistent rendering model and the Drift ecosystem made it the cleaner choice for
+              this app.
             </div>
           </details>
 
