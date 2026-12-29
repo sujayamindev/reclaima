@@ -200,11 +200,20 @@ Check the restored data before you point the app at it. The command refuses to w
 
 ## Running Locally
 
+Create a `.env` file in the repository root. Docker Compose stops with an error if any of these is missing:
+
+```bash
+DEV_POSTGRES_PASSWORD=choose-a-password       # letters, digits and hyphens only: it goes into a database URL
+DEV_PGADMIN_PASSWORD=choose-another-password  # required even if you don't start pgAdmin
+FIREBASE_PROJECT_ID=your-firebase-project-id
+```
+
+Then:
+
 ```bash
 # Backend, KrakenD gateway, and PostgreSQL
 cp backend/.env.example backend/.env    # also needs backend/firebase-service-account.json
 docker-compose up -d                     # KrakenD on :8080 (backend is not exposed)
-cd backend && alembic upgrade head       # set USE_MOCK_AWS=true in .env to skip AWS
 
 # Mobile (Android emulator → local gateway)
 cd mobile
@@ -212,6 +221,8 @@ flutter pub get
 flutter pub run build_runner build --delete-conflicting-outputs
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
 ```
+
+The backend container runs the database migrations when it starts. `backend/.env.example` sets `USE_MOCK_AWS=true`, so no AWS account is needed.
 
 Firebase configs (`google-services.json`, `GoogleService-Info.plist`) are not in the repo and must be supplied separately. Without `API_BASE_URL`, the app points at the production API.
 
